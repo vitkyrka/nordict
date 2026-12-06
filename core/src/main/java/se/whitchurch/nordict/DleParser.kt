@@ -216,6 +216,7 @@ class DleParser {
             definition.glosses.firstOrNull()?.let { gloss ->
                 addExamples(defItem, gloss.examples)
             }
+            addExtensionGlosses(defItem, definition.glosses)
 
             // Synonyms and antonyms from the footer.
             defItem.selectFirst(".c-definitions__item-footer")?.select(".c-word-list")?.forEach { wordList ->
@@ -322,6 +323,7 @@ class DleParser {
                 gloss.senseNumber = senseNumberOf(defItem)
                 addExamples(defItem, gloss.examples)
                 idiom.glosses.add(gloss)
+                addExtensionGlosses(defItem, idiom.glosses)
             }
 
             idiom.glosses.firstOrNull()?.let {
@@ -332,10 +334,33 @@ class DleParser {
         }
 
         // Current DLE example cells (div.c-definitions__item-example) plus the
-        // legacy inline span.h examples, in document order.
-        private fun addExamples(root: Element, target: MutableList<String>) {
+        // legacy inline span.h examples, in document order. Examples inside an
+        // .e1 extension belong to that extension's own gloss.
+        private fun addExamples(
+            root: Element,
+            target: MutableList<String>,
+            includeExtensions: Boolean = false
+        ) {
             root.select("span.h, .c-definitions__item-example").forEach { example ->
+                if (!includeExtensions && example.parents().any { it.hasClass("e1") }) return@forEach
                 target.add(example.text())
+            }
+        }
+
+        // DLE .e1 blocks extend a sense with extra text ("U. t. c. intr." ->
+        // "Usado también como intransitivo") followed by their own examples.
+        // Model each as a secondary gloss so the example renders after that
+        // text, like EST's .defP glosses.
+        private fun addExtensionGlosses(defItem: Element, glosses: MutableList<Word.Gloss>) {
+            defItem.select(".e1").forEach { extension ->
+                val clone = extension.clone()
+                clone.select(".c-definitions__item-example").remove()
+                val extGloss = Word.Gloss()
+                extGloss.definition = clone.text().trim()
+                addExamples(extension, extGloss.examples, includeExtensions = true)
+                if (extGloss.definition.isNotEmpty() || extGloss.examples.isNotEmpty()) {
+                    glosses.add(extGloss)
+                }
             }
         }
 
@@ -369,6 +394,7 @@ class DleParser {
             textDiv.select(".n_acep").remove()
             textDiv.select("span.h").remove()
             textDiv.select(".c-definitions__item-example").remove()
+            textDiv.select(".e1").remove()
             textDiv.select("abbr").forEach { abbr ->
                 if (classifyMarker(abbr) != null) {
                     abbr.remove()

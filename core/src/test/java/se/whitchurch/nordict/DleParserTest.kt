@@ -75,9 +75,14 @@ class DleParserTest {
             .containsExactly("1", "2").inOrder()
         val deFrente = word.idioms.find { it.idiom == "de frente" }
         assertThat(deFrente).isNotNull()
-        assertThat(deFrente!!.glosses).hasSize(4)
+        assertThat(deFrente!!.glosses).hasSize(5)
         assertThat(deFrente.glosses.map { it.senseNumber })
-            .containsExactly("1.a", "1.b", "2", "3").inOrder()
+            .containsExactly("1.a", "", "1.b", "2", "3").inOrder()
+        val locAdj = deFrente.glosses.single { it.definition.contains("locución adjetiva") }
+        assertThat(locAdj.senseNumber).isEmpty()
+        assertThat(locAdj.definition).isEqualTo("Usado también como locución adjetiva")
+        assertThat(locAdj.examples)
+            .containsExactly("La foto de frente salió mejor que la de perfil.")
 
         // Definitions carry their .n_acep numbers.
         assertThat(word.definitions.map { it.senseNumber })
@@ -122,15 +127,21 @@ class DleParserTest {
         val def1 = words[0].definitions[0]
 
         // Examples are listed on their own, not repeated inside the definition.
+        assertThat(def1.glosses).hasSize(2)
         assertThat(def1.glosses[0].definition)
-            .isEqualTo("Enfadar, disgustar o ser molesto a alguien. Usado también como intransitivo")
-        assertThat(def1.glosses[0].examples).containsExactly(
-            "Me fastidió que no me avisaras.",
-            "Niño, deja ya de fastidiar con el silbato."
-        ).inOrder()
+            .isEqualTo("Enfadar, disgustar o ser molesto a alguien.")
+        assertThat(def1.glosses[0].examples)
+            .containsExactly("Me fastidió que no me avisaras.")
+        // The .e1 extension is its own gloss, so its example renders after it.
+        assertThat(def1.glosses[1].definition).isEqualTo("Usado también como intransitivo")
+        assertThat(def1.glosses[1].examples)
+            .containsExactly("Niño, deja ya de fastidiar con el silbato.")
         val def2 = words[0].definitions[1]
-        assertThat(def2.glosses[0].definition).doesNotContain("Con tu descuido")
-        assertThat(def2.glosses[0].examples).hasSize(2)
+        assertThat(def2.glosses[0].definition).isEqualTo("Ocasionar daño material o moral.")
+        assertThat(def2.glosses[0].examples).hasSize(1)
+        assertThat(def2.glosses[1].definition).isEqualTo("Usado también como pronominal")
+        assertThat(def2.glosses[1].examples)
+            .containsExactly("De tanto abrir y cerrar se ha fastidiado la cerradura.")
         // Current pages put usage labels in span.usg; they are registers.
         assertThat(def2.register).isEqualTo("coloquial")
         assertThat(def2.glosses[0].definition).doesNotContain("coloquial")
