@@ -450,6 +450,34 @@ class CollinsParserTest {
     }
 
     @Test
+    fun testParseAlegar() {
+        val htmlFile = Goldens.fixture("../testdata/colspan/alegar.html")
+        val page = htmlFile.readText()
+        val uri = httpUrl("https://www.collinsdictionary.com/dictionary/spanish-english/alegar")
+        val words = CollinsParser.parse(page, uri, "COLSPAN", "spanish-english")
+
+        assertThat(words).hasSize(2)
+
+        // Transitive verb: per-sense markers are lifted onto each gloss.
+        val trans = words[0]
+        assertThat(trans.definitions[0].pos).isEqualTo("transitive verb")
+        assertThat(trans.definitions[0].glosses).hasSize(2)
+        assertThat(trans.definitions[0].glosses[0].domain).isEqualTo("(Law)")
+        assertThat(trans.definitions[0].glosses[0].definition).doesNotContain("Law")
+        assertThat(trans.definitions[0].glosses[1].geo).isEqualTo("(Latin America) (= discutir)")
+
+        // Intransitive verb: the "(Latin America)" marker sits on the hom,
+        // outside any sense, so it labels the whole POS group.
+        val intr = words[1]
+        assertThat(intr.definitions[0].pos).isEqualTo("intransitive verb")
+        assertThat(intr.definitions[0].geo).isEqualTo("(Latin America)")
+        assertThat(intr.definitions[0].glosses).hasSize(1)
+        assertThat(intr.definitions[0].glosses[0].geo).isEmpty()
+
+        assertGolden(words, "alegar")
+    }
+
+    @Test
     fun testParseSearch() {
         val body = Goldens.fixtureText("../testdata/colspan-search.json")
 

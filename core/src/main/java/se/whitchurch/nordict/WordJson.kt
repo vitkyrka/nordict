@@ -58,7 +58,10 @@ object WordJson {
         val grammar: String,
         val gender: String,
         val examples: List<String>,
-        val senseNumber: String = ""
+        val senseNumber: String = "",
+        val domain: String = "",
+        val geo: String = "",
+        val register: String = ""
     )
 
     data class IdiomData(
@@ -87,7 +90,10 @@ object WordJson {
             grammar = grammar,
             gender = gender,
             examples = examples,
-            senseNumber = senseNumber
+            senseNumber = senseNumber,
+            domain = domain,
+            geo = geo,
+            register = register
         )
     }
 

@@ -64,6 +64,12 @@ class Word(
         // they belong to, instead of at the end of the POS group.
         val idioms: ArrayList<Phrase> = ArrayList()
         val phrases: ArrayList<Phrase> = ArrayList()
+
+        // Geo/domain/register markers extracted from the sense (Collins
+        // span.lbl.type-geo, type-subj, type-register).
+        var domain: String = ""
+        var geo: String = ""
+        var register: String = ""
     }
 
     class Idiom(val idiom: String, @Transient val definition: String) {

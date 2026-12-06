@@ -134,6 +134,71 @@ test('renders geo for definition and idiom', () => {
     expect($('section.idiom .gloss .grammar').text()).toBe('locución adverbial');
 });
 
+test('renders per-gloss geo, domain and register', () => {
+    const word = {
+        mTitle: 'alegar',
+        definitions: [
+            {
+                pos: 'transitive verb',
+                glosses: [
+                    { definition: 'to allege', grammar: '', gender: '', examples: [], domain: '(Law)' },
+                    { definition: 'to argue against', grammar: '', gender: '', examples: [], geo: '(Latin America) (= discutir)' }
+                ]
+            }
+        ],
+        idioms: []
+    };
+
+    renderWord(word);
+
+    const glosses = $('.definitions .gloss');
+    expect(glosses.eq(0).find('.domain').text()).toBe('(Law)');
+    expect(glosses.eq(0).find('.geo').length).toBe(0);
+    expect(glosses.eq(1).find('.geo').text()).toBe('(Latin America) (= discutir)');
+    expect(glosses.eq(1).find('.domain').length).toBe(0);
+});
+
+test('does not repeat a register already contained in the geo marker', () => {
+    const word = {
+        mTitle: 'cagar',
+        definitions: [
+            {
+                glosses: [
+                    { definition: 'to shit', grammar: '', gender: '', examples: [], geo: '(US) (vulgar)', register: '(vulgar)' }
+                ]
+            }
+        ],
+        idioms: []
+    };
+
+    renderWord(word);
+
+    expect($('.definitions .gloss .geo').text()).toBe('(US) (vulgar)');
+    expect($('.definitions .gloss .register').length).toBe(0);
+});
+
+test('renders a hom-level definition geo next to its POS label', () => {
+    const word = {
+        mTitle: 'alegar',
+        definitions: [
+            {
+                pos: 'intransitive verb',
+                geo: '(Latin America)',
+                glosses: [
+                    { definition: 'to argue', grammar: '', gender: '', examples: [] }
+                ]
+            }
+        ],
+        idioms: []
+    };
+
+    renderWord(word);
+
+    expect($('.definitions .pos').text()).toBe('intransitive verb');
+    expect($('.definitions .geo').text()).toBe('(Latin America)');
+    expect($('.definitions .gloss .geo').length).toBe(0);
+});
+
 test('omits domain and geo elements when absent', () => {
     const word = {
         mTitle: 'frente',

@@ -253,6 +253,24 @@ class CollinsParser {
             definition.grammar = pos
             definition.gender = genderOf(pos)
 
+            // A POS-group's own region/register/field markers can sit directly
+            // on the hom, outside any sense (e.g. the intransitive "alegar"
+            // carries "(Latin America)"). In-sense markers are extracted by
+            // parseSense; capture the hom-level ones on the definition header
+            // so they aren't lost.
+            fun extractHomMarkers(className: String, target: (String) -> Unit) {
+                hom.select("span.lbl.$className").filter { marker ->
+                    marker.parents().none { it.hasClass("sense") }
+                }.forEach { marker ->
+                    val text = marker.text().trim()
+                    if (text.isNotEmpty()) target(text)
+                    marker.remove()
+                }
+            }
+            extractHomMarkers("type-geo") { definition.geo = it }
+            extractHomMarkers("type-subj") { definition.domain = it }
+            extractHomMarkers("type-register") { definition.register = it }
+
             // The hom's top-level senses: direct children on older pages,
             // nested inside the unclosed gramGrp span on current ones. A
             // sense nested inside another sense is a sub-sense and stays
@@ -299,6 +317,21 @@ class CollinsParser {
                 gloss.senseNumber = it.text().replace("\u00a0", " ").trim().trimEnd('.').trim()
                 it.remove()
             }
+
+            // Extract geo/domain/register markers (span.lbl.type-geo, type-subj, type-register)
+            // from anywhere in the sense (including nested in translations) before
+            // building the definition HTML, so they become structured fields
+            // instead of remaining inline.
+            fun extractMarkers(root: Element, className: String, target: (String) -> Unit) {
+                root.select("span.lbl.$className").forEach { marker ->
+                    val text = marker.text().trim()
+                    if (text.isNotEmpty()) target(text)
+                    marker.remove()
+                }
+            }
+            extractMarkers(sense, "type-geo") { gloss.geo = it }
+            extractMarkers(sense, "type-subj") { gloss.domain = it }
+            extractMarkers(sense, "type-register") { gloss.register = it }
 
             // Examples are direct child .cit.type-example cells of the sense;
             // their inner HTML includes the source phrase, any English

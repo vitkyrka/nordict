@@ -18,11 +18,30 @@ const soGenderClass = (gender) =>
     gender === 't' ? 'so-neuter' :
     gender === 'n' ? 'so-common' : '';
 
+const trimMarker = (text) => (text || '').replace(/\s+/g, ' ').trim();
+
+// Collins senses carry their own region/register/field markers, extracted
+// from the rich HTML into the gloss by CollinsParser. Render them next to the
+// gloss, skipping a register that a geo/domain marker already contains
+// ("(US) (vulgar)" also yields register "(vulgar)").
+const renderGlossMarkers = (gloss) => {
+    const geo = trimMarker(gloss.geo);
+    const domain = trimMarker(gloss.domain);
+    const register = trimMarker(gloss.register);
+    const alreadyShown = (text) => text && (geo.includes(text) || domain.includes(text));
+    return `
+        ${register && !alreadyShown(register) ? `<span class="register">${register}</span> ` : ''}
+        ${domain ? `<span class="domain">${domain}</span> ` : ''}
+        ${geo ? `<span class="geo">${geo}</span> ` : ''}
+    `;
+};
+
 const renderGlosses = (glosses) => (glosses || []).map(gloss => `
     <div class="gloss">
         ${gloss.senseNumber ? `<span class="sense-number">${gloss.senseNumber}</span> ` : ''}
         ${gloss.headword ? `<span class="headword">${gloss.headword}</span> ` : ''}
         ${gloss.grammar ? `<span class="grammar ${genderClass(gloss.gender)}">${gloss.grammar}</span> ` : ''}
+        ${renderGlossMarkers(gloss)}
         <span class="definition">${gloss.definition}</span>
         ${gloss.examples && gloss.examples.length > 0 ? `
             <ul class="examples">

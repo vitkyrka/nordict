@@ -505,7 +505,8 @@ class CardsTest {
         assertThat(def.definition).isEmpty()
         val text = Cards.definitionText(def)
         assertThat(text).doesNotContain("<")
-        assertThat(text).contains("Anatomy")
+        // Domain marker is now extracted into the gloss's domain field.
+        assertThat(def.glosses[0].domain).contains("Anatomy")
         assertThat(text).contains("forehead")
     }
 
