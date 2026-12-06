@@ -1,6 +1,7 @@
 package se.whitchurch.nordict
 
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 
@@ -240,8 +241,16 @@ class DleParser {
             // The malsonante marker lives on <abbr class="sin_alert" title="..."/>,
             // not on the wrapper span's title attribute.
             val plev = wrapper?.selectFirst("abbr.sin_alert")?.attr("title") ?: ""
+            // Current DLE pages link each synonym with a real word-page href
+            // ("/grati#S..."). Older pages only carry data-id, which is an
+            // article id usable via "?id=<data-id>" (the new S… ids are not).
+            val rawHref = synEl.attr("href")
             val dataId = synEl.attr("data-id")
-            val href = if (dataId.isNotEmpty()) "${baseUrl}?id=$dataId" else ""
+            val href = when {
+                rawHref.isNotEmpty() -> baseUrl.toHttpUrlOrNull()?.resolve(rawHref)?.toString() ?: ""
+                dataId.isNotEmpty() -> "${baseUrl}?id=$dataId"
+                else -> ""
+            }
             return Word.Synonym(richSupText(synEl), href, plev)
         }
 

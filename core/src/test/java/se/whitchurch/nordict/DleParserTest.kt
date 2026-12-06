@@ -42,7 +42,7 @@ class DleParserTest {
         assertThat(def1.gender).isEqualTo(Genders.FEMININE)
         assertThat(def1.glosses[0].definition).contains("Parte superior de la cara")
         assertThat(def1.synonyms.map { it.text }).containsExactly("testa", "testuz")
-        assertThat(def1.synonyms[0].href).startsWith("https://dle.rae.es/?id=")
+        assertThat(def1.synonyms[0].href).isEqualTo("https://dle.rae.es/testa")
 
         val def2 = word.definitions[1]
         assertThat(def2.glosses[0].examples).containsExactly("Frente serena.")
@@ -87,6 +87,28 @@ class DleParserTest {
             ).inOrder()
 
         assertGolden(words, "../testdata/dle/frente.json")
+    }
+
+    @Test
+    fun testParseDleGratificacionSynonymsUsePageHrefs() {
+        val htmlFile = Goldens.fixture("../testdata/dle/gratificación.html")
+        val page = htmlFile.readText()
+        val uri = httpUrl("https://dle.rae.es/gratificación")
+        val words = DleParser.parse(page, uri, "DLE")
+
+        assertThat(words).hasSize(1)
+        val word = words[0]
+        assertThat(word.definitions).hasSize(3)
+
+        // Current DLE links synonyms with a real word-page href. The S… data-id
+        // alone is not a resolvable article id, so the old "?id=" URL fails.
+        val grati1a = word.definitions[0].synonyms.single { it.text == "grati" }
+        assertThat(grati1a.href).isEqualTo("https://dle.rae.es/grati#S139697221674490067")
+        val grati1b = word.definitions[1].synonyms.single()
+        assertThat(grati1b.text).isEqualTo("grati")
+        assertThat(grati1b.href).isEqualTo("https://dle.rae.es/grati#S139911883672470086")
+
+        assertGolden(words, "../testdata/dle/gratificación.json")
     }
 
     @Test
