@@ -112,6 +112,37 @@ class DleParserTest {
     }
 
     @Test
+    fun testParseDleFastidiarSynonymNotesAndGroups() {
+        val htmlFile = Goldens.fixture("../testdata/dle/fastidiar.html")
+        val page = htmlFile.readText()
+        val uri = httpUrl("https://dle.rae.es/fastidiar")
+        val words = DleParser.parse(page, uri, "DLE")
+
+        assertThat(words).hasSize(1)
+        val def1 = words[0].definitions[0]
+
+        // Usage notes come from the synonym title and are shown inline since
+        // mobile has no tooltips.
+        val fregar = def1.synonyms.single { it.text == "fregar" }
+        assertThat(fregar.group).isEqualTo("afines")
+        assertThat(fregar.note).isEqualTo("usado en América")
+
+        // Malsonante is a warning (plev), not a note.
+        val darPorCulo = def1.synonyms.single { it.text == "dar por culo" }
+        assertThat(darPorCulo.group).isEqualTo("sinonimos")
+        assertThat(darPorCulo.plev).isEqualTo("malsonante")
+        assertThat(darPorCulo.note).isEmpty()
+
+        val escorchar = def1.synonyms.single { it.text == "escorchar" }
+        assertThat(escorchar.note).isEqualTo("coloquial; Argentina, Uruguay")
+
+        assertThat(def1.synonyms.map { it.group }.distinct())
+            .containsExactly("afines", "sinonimos").inOrder()
+
+        assertGolden(words, "../testdata/dle/fastidiar.json")
+    }
+
+    @Test
     fun testParseDleCagar() {
         val htmlFile = Goldens.fixture("../testdata/dle/cagar.html")
         val page = htmlFile.readText()
@@ -179,6 +210,10 @@ class DleParserTest {
         val piantaSyn = def1.synonyms.find { it.text == "piantarse" }
         assertThat(piantaSyn).isNotNull()
         assertThat(piantaSyn!!.href).isEqualTo("https://dle.rae.es/?id=SrurElO")
+
+        // Older markup carries the usage note on the wrapper span.
+        val palmar = def1.synonyms.first { it.text.startsWith("palmar") }
+        assertThat(palmar.note).isEqualTo("uso coloquial")
 
         assertThat(word.definitions.map { it.senseNumber })
             .containsExactly("1", "2", "3", "4", "5", "6", "7", "8").inOrder()

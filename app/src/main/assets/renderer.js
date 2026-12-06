@@ -64,13 +64,46 @@ const renderGlosses = (glosses) => (glosses || []).map(gloss => `
     </div>
 `).join('');
 
-// Structured synonyms carry the source's link target and optionally a DLE
-// `abbr.sin_alert` marker (`plev`, e.g. "malsonante"); a plain string renders
-// unlinked.
+// Structured synonyms carry the source's link target, a usage note (shown in
+// parentheses because mobile has no tooltips), and a DLE malsonante warning
+// (`plev`). A plain string renders unlinked.
 const renderSynonym = (s) => typeof s === 'string'
     ? `<span class="synonym">${s}</span>`
     : `<a class="synonym" href="${s.href}">${s.text}</a>` +
-      (s.plev ? `<span class="synonym-plev" title="${s.plev}">⚠️</span>` : '');
+      (s.plev ? `<span class="synonym-plev" title="${s.plev}">⚠️</span>` : '') +
+      (s.note ? `<span class="synonym-note">(${s.note})</span>` : '');
+
+// DLE splits "Sinónimos y afines" into "afines" and strict "sinónimos"
+// groups (a ⇆ separates them on the site). Keep the groups and label them.
+const SYNONYM_GROUP_LABELS = { afines: 'afines', sinonimos: 'sinónimos' };
+
+const renderSynonyms = (synonyms) => {
+    const list = synonyms || [];
+    if (list.length === 0) return '';
+    const groupOf = (s) => (typeof s === 'object' && s && s.group) || '';
+    const hasGroups = list.some(s => groupOf(s));
+    if (!hasGroups) {
+        return `<div class="synonyms"><span class="synonyms-label">→ </span>${list.map(renderSynonym).join(', ')}</div>`;
+    }
+    const groups = [];
+    list.forEach(s => {
+        const group = groupOf(s);
+        let bucket = groups[groups.length - 1];
+        if (!bucket || bucket.group !== group) {
+            bucket = { group: group, items: [] };
+            groups.push(bucket);
+        }
+        bucket.items.push(s);
+    });
+    const body = groups.map((bucket, i) => {
+        const divider = i > 0 ? `<span class="synonym-sep">⇆</span> ` : '';
+        const label = bucket.group
+            ? `<span class="synonym-group">${SYNONYM_GROUP_LABELS[bucket.group] || bucket.group}:</span> `
+            : '';
+        return `${divider}${label}${bucket.items.map(renderSynonym).join(', ')}`;
+    }).join('');
+    return `<div class="synonyms"><span class="synonyms-label">→ </span>${body}</div>`;
+};
 
 // Collins per-definition idioms and phrases (bilingual dictionaries).
 const renderCollinsIdioms = (idioms) => (idioms || []).length === 0 ? '' : `
@@ -131,11 +164,7 @@ const renderDefinitionBlock = (def) => `
         ${def.geo ? `<span class="geo">${def.geo}</span> ` : ''}
         ${def.plev ? `<span class="plev">${def.plev}</span> ` : ''}
         ${renderGlosses(def.glosses)}
-        ${def.synonyms && def.synonyms.length > 0 ? `
-            <div class="synonyms">
-                <span class="synonyms-label">→ </span>${def.synonyms.map(renderSynonym).join(', ')}
-            </div>
-        ` : ''}
+        ${renderSynonyms(def.synonyms)}
         ${def.antonyms && def.antonyms.length > 0 ? `
             <div class="antonyms">
                 <span class="antonyms-label">↛ </span>${def.antonyms.map(a => `<span class="antonym">${a}</span>`).join(', ')}

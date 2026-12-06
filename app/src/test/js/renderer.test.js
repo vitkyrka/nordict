@@ -837,6 +837,52 @@ test('renders structured synonyms with href links and plev marker', () => {
     expect(anchors.eq(1).next('.synonym-plev').attr('title')).toBe('malsonante');
 });
 
+test('renders synonym usage notes in parentheses', () => {
+    const word = {
+        mTitle: 'fastidiar',
+        definitions: [
+            {
+                synonyms: [
+                    { text: 'fregar', href: '', plev: '', note: 'usado en América' },
+                    { text: 'dar por culo', href: '', plev: 'malsonante', note: '' }
+                ],
+                glosses: []
+            }
+        ],
+        idioms: []
+    };
+
+    renderWord(word);
+
+    expect($('.synonym-note').length).toBe(1);
+    expect($('.synonym-note').text()).toBe('(usado en América)');
+    expect($('.synonym-plev').text()).toBe('⚠️');
+});
+
+test('groups DLE afines and sinonimos with a ⇆ separator', () => {
+    const word = {
+        mTitle: 'fastidiar',
+        definitions: [
+            {
+                synonyms: [
+                    { text: 'molestar', href: '', plev: '', note: '', group: 'afines' },
+                    { text: 'fregar', href: '', plev: '', note: 'usado en América', group: 'afines' },
+                    { text: 'dar por culo', href: '', plev: 'malsonante', note: '', group: 'sinonimos' }
+                ],
+                glosses: []
+            }
+        ],
+        idioms: []
+    };
+
+    renderWord(word);
+
+    expect($('.synonym-group').eq(0).text()).toBe('afines:');
+    expect($('.synonym-group').eq(1).text()).toBe('sinónimos:');
+    expect($('.synonym-sep').length).toBe(1);
+    expect($('.synonym-sep').text()).toBe('⇆');
+});
+
 test('omits synonyms div when list is empty', () => {
     const word = {
         mTitle: 'frente',

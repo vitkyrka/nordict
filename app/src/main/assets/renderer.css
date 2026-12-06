@@ -211,6 +211,25 @@ span.synonym-plev {
     cursor: help;
 }
 
+span.synonym-note {
+    font-size: 0.85em;
+    font-style: normal;
+    color: var(--muted-color);
+    margin-left: 0.15em;
+}
+
+span.synonym-group {
+    font-weight: bold;
+    font-style: normal;
+    color: var(--symbols-label-color);
+}
+
+span.synonym-sep {
+    font-weight: bold;
+    color: var(--symbols-label-color);
+    margin: 0 0.2em;
+}
+
 div.antonyms {
     font-size: 0.9em;
     color: var(--muted-color);

@@ -92,7 +92,18 @@ class Word(
     // source's link target so the renderer can link to the original entry
     // instead of relying on word.js auto-linking; `plev` is the DLE
     // `abbr.sin_alert` marker (e.g. "malsonante").
-    class Synonym(val text: String, val href: String = "", val plev: String = "")
+    class Synonym(
+        val text: String,
+        val href: String = "",
+        val plev: String = "",
+        // Usage note from the source's title attribute (e.g. "usado en
+        // América", "coloquial; Perú"), shown after the synonym on mobile
+        // since a tooltip isn't available. `plev` stays the malsonante marker.
+        val note: String = "",
+        // DLE groups its "Sinónimos y afines" list into "afines" and strict
+        // "sinonimos" (separated by ⇆ on the site). Empty for other dicts.
+        val group: String = ""
+    )
 
     // A Collins idiom or phrase attached to a definition. `headword` and
     // `translation` are rich-HTML strings; `examples` holds HTML examples.

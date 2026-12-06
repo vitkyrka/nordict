@@ -238,9 +238,29 @@ class DleParser {
 
         private fun parseSynonym(synEl: Element, baseUrl: String): Word.Synonym {
             val wrapper = synEl.parent()
-            // The malsonante marker lives on <abbr class="sin_alert" title="..."/>,
-            // not on the wrapper span's title attribute.
-            val plev = wrapper?.selectFirst("abbr.sin_alert")?.attr("title") ?: ""
+            // Usage labels live in the title attribute: on the anchor itself
+            // in the current markup, or on the wrapper span (and/or its
+            // sin_alert abbr) in the older one. "malsonante" is a warning,
+            // kept in plev rather than shown as a note.
+            val rawTitle = synEl.attr("title").ifEmpty { wrapper?.attr("title").orEmpty() }
+            val alert = when {
+                synEl.hasClass("sin_alert") -> synEl
+                wrapper?.hasClass("sin_alert") == true -> wrapper
+                else -> wrapper?.selectFirst("abbr.sin_alert")
+            }
+            val isPlev = alert != null || rawTitle.contains("malsonante", ignoreCase = true)
+            val plev = if (isPlev) alert?.attr("title")?.ifEmpty { "malsonante" } ?: "malsonante" else ""
+            val note = if (isPlev) {
+                rawTitle.replace(Regex("(?i)\\bmalsonante\\b"), "")
+                    .trim().trim(',', ';').trim()
+            } else {
+                rawTitle.trim()
+            }
+            val group = when {
+                synEl.hasClass("dle24-afines") -> "afines"
+                synEl.hasClass("dle24-sinonimos") -> "sinonimos"
+                else -> ""
+            }
             // Current DLE pages link each synonym with a real word-page href
             // ("/grati#S..."). Older pages only carry data-id, which is an
             // article id usable via "?id=<data-id>" (the new S… ids are not).
@@ -251,7 +271,7 @@ class DleParser {
                 dataId.isNotEmpty() -> "${baseUrl}?id=$dataId"
                 else -> ""
             }
-            return Word.Synonym(richSupText(synEl), href, plev)
+            return Word.Synonym(richSupText(synEl), href, plev, note, group)
         }
 
         // Serialize an element's text keeping RAE entry-number <sup> markers

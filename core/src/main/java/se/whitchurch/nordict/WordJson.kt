@@ -49,7 +49,9 @@ object WordJson {
     data class SynonymData(
         val text: String,
         val href: String = "",
-        val plev: String = ""
+        val plev: String = "",
+        val note: String = "",
+        val group: String = ""
     )
 
     data class GlossData(
@@ -134,7 +136,9 @@ fun Word.toWordData(): WordJson.WordData {
                     geo = def.geo,
                     plev = def.plev,
                     register = def.register,
-                    synonyms = def.synonyms.map { WordJson.SynonymData(it.text, it.href, it.plev) },
+                    synonyms = def.synonyms.map {
+                        WordJson.SynonymData(it.text, it.href, it.plev, it.note, it.group)
+                    },
                     antonyms = def.antonyms,
                     senseNumber = def.senseNumber
                 )
