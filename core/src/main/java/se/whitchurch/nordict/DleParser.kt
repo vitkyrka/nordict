@@ -210,13 +210,11 @@ class DleParser {
                 definition.glosses.add(gloss)
             }
 
-            // Examples are <span class="h"> inside the main div (legacy) or
-            // in the sibling div.c-definitions__item-example (current).
-            mainDiv.select("span.h").forEach { example ->
-                definition.glosses.firstOrNull()?.examples?.add(example.text())
-            }
-            defItem.selectFirst(".c-definitions__item-example")?.let { exampleDiv ->
-                definition.glosses.firstOrNull()?.examples?.add(exampleDiv.text())
+            // Examples are <span class="h"> inside the main div (legacy) or a
+            // sibling/nested div.c-definitions__item-example (current). The
+            // source can carry several per sense.
+            definition.glosses.firstOrNull()?.let { gloss ->
+                addExamples(defItem, gloss.examples)
             }
 
             // Synonyms and antonyms from the footer.
@@ -322,9 +320,7 @@ class DleParser {
                 gloss.grammar = g.ifEmpty { grammar }
                 gloss.gender = genderOf(gloss.grammar)
                 gloss.senseNumber = senseNumberOf(defItem)
-                mainDiv.select("span.h").forEach { example ->
-                    gloss.examples.add(example.text())
-                }
+                addExamples(defItem, gloss.examples)
                 idiom.glosses.add(gloss)
             }
 
@@ -333,6 +329,14 @@ class DleParser {
             }
 
             return idiom
+        }
+
+        // Current DLE example cells (div.c-definitions__item-example) plus the
+        // legacy inline span.h examples, in document order.
+        private fun addExamples(root: Element, target: MutableList<String>) {
+            root.select("span.h, .c-definitions__item-example").forEach { example ->
+                target.add(example.text())
+            }
         }
 
         private fun parseMainDiv(mainDiv: Element): ParsedMainDiv {
@@ -360,10 +364,11 @@ class DleParser {
             mainDiv.select("span.usgc, abbr.usgc").forEach { processMarker(it) }
 
             // Build the definition text by cloning the div, removing the number,
-            // example spans, and the classified markers, then taking the remaining text.
+            // examples, and the classified markers, then taking the remaining text.
             val textDiv = mainDiv.clone()
             textDiv.select(".n_acep").remove()
             textDiv.select("span.h").remove()
+            textDiv.select(".c-definitions__item-example").remove()
             textDiv.select("abbr").forEach { abbr ->
                 if (classifyMarker(abbr) != null) {
                     abbr.remove()

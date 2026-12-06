@@ -121,6 +121,17 @@ class DleParserTest {
         assertThat(words).hasSize(1)
         val def1 = words[0].definitions[0]
 
+        // Examples are listed on their own, not repeated inside the definition.
+        assertThat(def1.glosses[0].definition)
+            .isEqualTo("Enfadar, disgustar o ser molesto a alguien. Usado también como intransitivo")
+        assertThat(def1.glosses[0].examples).containsExactly(
+            "Me fastidió que no me avisaras.",
+            "Niño, deja ya de fastidiar con el silbato."
+        ).inOrder()
+        val def2 = words[0].definitions[1]
+        assertThat(def2.glosses[0].definition).doesNotContain("Con tu descuido")
+        assertThat(def2.glosses[0].examples).hasSize(2)
+
         // Usage notes come from the synonym title and are shown inline since
         // mobile has no tooltips.
         val fregar = def1.synonyms.single { it.text == "fregar" }
