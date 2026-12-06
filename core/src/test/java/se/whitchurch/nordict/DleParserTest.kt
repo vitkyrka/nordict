@@ -131,6 +131,10 @@ class DleParserTest {
         val def2 = words[0].definitions[1]
         assertThat(def2.glosses[0].definition).doesNotContain("Con tu descuido")
         assertThat(def2.glosses[0].examples).hasSize(2)
+        // Current pages put usage labels in span.usg; they are registers.
+        assertThat(def2.register).isEqualTo("coloquial")
+        assertThat(def2.glosses[0].definition).doesNotContain("coloquial")
+        assertThat(words[0].definitions[2].register).isEqualTo("desusado")
 
         // Usage notes come from the synonym title and are shown inline since
         // mobile has no tooltips.

@@ -345,7 +345,7 @@ class DleParser {
             var domain = ""
             var geo = ""
 
-            // Classify markers: abbr (legacy) and span.usgc (current).
+            // Classify markers: abbr (legacy) and span.usg/span.usgc (current).
             fun processMarker(el: Element) {
                 when (val marker = classifyMarker(el)) {
                     is Marker.Grammar -> grammarParts.add(marker.text)
@@ -361,7 +361,7 @@ class DleParser {
             }
 
             mainDiv.select("abbr").forEach { processMarker(it) }
-            mainDiv.select("span.usgc, abbr.usgc").forEach { processMarker(it) }
+            mainDiv.select("span.usg, span.usgc, abbr.usgc").forEach { processMarker(it) }
 
             // Build the definition text by cloning the div, removing the number,
             // examples, and the classified markers, then taking the remaining text.
@@ -374,7 +374,7 @@ class DleParser {
                     abbr.remove()
                 }
             }
-            textDiv.select("span.usgc, abbr.usgc").forEach { marker ->
+            textDiv.select("span.usg, span.usgc, abbr.usgc").forEach { marker ->
                 if (classifyMarker(marker) != null) {
                     marker.remove()
                 }
