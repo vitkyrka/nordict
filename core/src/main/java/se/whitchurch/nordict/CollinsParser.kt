@@ -260,7 +260,10 @@ class CollinsParser {
             // so they aren't lost.
             fun extractHomMarkers(className: String, target: (String) -> Unit) {
                 hom.select("span.lbl.$className").filter { marker ->
-                    marker.parents().none { it.hasClass("sense") }
+                    marker.parents().none {
+                        it.hasClass("sense") || it.hasClass("re") ||
+                            (it.hasClass("cit") && it.hasClass("type-example"))
+                    }
                 }.forEach { marker ->
                     val text = marker.text().trim()
                     if (text.isNotEmpty()) target(text)
@@ -323,7 +326,14 @@ class CollinsParser {
             // building the definition HTML, so they become structured fields
             // instead of remaining inline.
             fun extractMarkers(root: Element, className: String, target: (String) -> Unit) {
-                root.select("span.lbl.$className").forEach { marker ->
+                root.select("span.lbl.$className").filter { marker ->
+                    // Markers belonging to a nested idiom/phrase or example
+                    // describe that sub-part, not the whole sense.
+                    marker.parents().takeWhile { it != root }.none {
+                        it.hasClass("re") ||
+                            (it.hasClass("cit") && it.hasClass("type-example"))
+                    }
+                }.forEach { marker ->
                     val text = marker.text().trim()
                     if (text.isNotEmpty()) target(text)
                     marker.remove()
@@ -370,9 +380,17 @@ class CollinsParser {
 
         private fun parsePhrase(re: Element): Word.Phrase {
             val form = re.selectFirst(".form")
-            val headword = form?.selectFirst(".orth")?.text()
-                ?: form?.text()?.replace(Regex("^▪\\s*idiom:\\s*"), "")?.trim()
-                ?: ""
+            val orth = form?.selectFirst(".orth")?.text()?.trim()
+            val formText = form?.text()?.replace(Regex("^▪\\s*idiom:\\s*"), "")?.trim() ?: ""
+            // Keep any geo/register markers that follow the headword in the
+            // form ("cada muerte de obispo (Latin America) (informal)") so
+            // they stay with the idiom instead of labelling the whole sense.
+            val headword = if (orth == null) {
+                formText
+            } else {
+                val rest = if (formText.startsWith(orth)) formText.removePrefix(orth).trim() else ""
+                if (rest.isEmpty() || rest == ":") orth else "$orth $rest"
+            }
 
             // Translation = the re children minus the headword form and any
             // example cells (which become the phrase's structured examples).

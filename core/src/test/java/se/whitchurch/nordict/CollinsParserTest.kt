@@ -65,7 +65,7 @@ class CollinsParserTest {
         assertThat(fem.definitions[0].phrases).isEmpty()
         assertThat(fem.definitions[0].glosses[0].idioms).hasSize(4)
         assertThat(fem.definitions[0].glosses[0].phrases).hasSize(1)
-        assertThat(fem.definitions[0].glosses[0].idioms[0].headword).isEqualTo("adornar la frente a alguien")
+        assertThat(fem.definitions[0].glosses[0].idioms[0].headword).isEqualTo("adornar la frente a alguien (informal)")
 
         // Second main headword: masculine noun. Its 9 phrases belong to the
         // senses they are nested in (e.g. "al frente" is part of definition 1),
@@ -86,7 +86,7 @@ class CollinsParserTest {
         assertThat(masc.definitions[0].glosses[4].phrases).hasSize(1)
         assertThat(masc.definitions[0].glosses[4].phrases[0].headword).isEqualTo("frente a")
         assertThat(masc.definitions[0].glosses[5].phrases).hasSize(1)
-        assertThat(masc.definitions[0].glosses[5].phrases[0].headword).isEqualTo("frente mío/suyo")
+        assertThat(masc.definitions[0].glosses[5].phrases[0].headword).isEqualTo("frente mío/suyo (especially Southern Cone) (informal)")
 
         // First main headword keeps its __ref (only the first easy entry is canonical).
         assertThat(fem.uri.toString()).contains("__ref=3")
@@ -140,7 +140,7 @@ class CollinsParserTest {
         assertThat(intr.definitions[0].pos).isEqualTo("intransitive verb")
         assertThat(intr.definitions[0].idioms).isEmpty()
         assertThat(intr.definitions[0].glosses[0].idioms).hasSize(1)
-        assertThat(intr.definitions[0].glosses[0].idioms[0].headword).isEqualTo("¡está que no caga!")
+        assertThat(intr.definitions[0].glosses[0].idioms[0].headword).isEqualTo("¡está que no caga! (vulgar)")
 
         // transitive verb: 4 glosses, 3 idioms (nested in the second sense)
         val trans = words[1]
@@ -191,7 +191,7 @@ class CollinsParserTest {
         assertThat(intr.definitions[0].glosses[0].idioms[0].headword).isEqualTo("morir al pie del cañón")
         assertThat(intr.definitions[0].glosses[0].phrases).hasSize(5)
         assertThat(intr.definitions[0].glosses[1].idioms).hasSize(1)
-        assertThat(intr.definitions[0].glosses[1].idioms[0].headword).isEqualTo("y allí muere")
+        assertThat(intr.definitions[0].glosses[1].idioms[0].headword).isEqualTo("y allí muere (Latin America)")
 
         // single-sense reflexive cross-ref
         val reflex = words[2]
@@ -236,6 +236,15 @@ class CollinsParserTest {
         assertThat(main.definitions[0].glosses[0].phrases[0].headword).isEqualTo("una lucha a muerte")
         assertThat(main.definitions[0].glosses[0].phrases[0].examples).hasSize(4)
         assertThat(main.uri.toString()).contains("__ref=2")
+
+        // Idiom markers stay with the idiom; they must not label the whole
+        // sense (the Latin America marker belongs to "cada muerte de obispo").
+        val sense1 = main.definitions[0].glosses[0]
+        assertThat(sense1.geo).isEmpty()
+        assertThat(sense1.register).isEmpty()
+        val obispo = sense1.idioms.single { it.headword.contains("cada muerte de obispo") }
+        assertThat(obispo.headword).contains("(Latin America) (informal)")
+        assertThat(main.definitions[0].glosses[2].register).isEqualTo("(formal)")
 
         assertGolden(words, "muerte")
     }
