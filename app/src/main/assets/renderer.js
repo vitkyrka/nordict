@@ -20,6 +20,16 @@ const soGenderClass = (gender) =>
 
 const trimMarker = (text) => (text || '').replace(/\s+/g, ' ').trim();
 
+// Collins nests extra labels inside the geo marker ("(Latin America)
+// (= discutir)", "(US) (vulgar)"). Style only the leading region as geo; the
+// trailing nested label keeps the muted .lbl styling of the other Collins
+// inline markers.
+const splitGeo = (text) => {
+    const idx = text.indexOf(') (');
+    if (idx === -1) return [text, ''];
+    return [text.slice(0, idx + 1), text.slice(idx + 2)];
+};
+
 // Collins senses carry their own region/register/field markers, extracted
 // from the rich HTML into the gloss by CollinsParser. Render them next to the
 // gloss, skipping a register that a geo/domain marker already contains
@@ -29,10 +39,11 @@ const renderGlossMarkers = (gloss) => {
     const domain = trimMarker(gloss.domain);
     const register = trimMarker(gloss.register);
     const alreadyShown = (text) => text && (geo.includes(text) || domain.includes(text));
+    const [geoPrimary, geoRest] = splitGeo(geo);
     return `
         ${register && !alreadyShown(register) ? `<span class="register">${register}</span> ` : ''}
         ${domain ? `<span class="domain">${domain}</span> ` : ''}
-        ${geo ? `<span class="geo">${geo}</span> ` : ''}
+        ${geo ? `<span class="geo">${geoPrimary}</span>${geoRest ? ` <span class="lbl">${geoRest}</span>` : ''} ` : ''}
     `;
 };
 

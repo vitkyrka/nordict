@@ -154,7 +154,9 @@ test('renders per-gloss geo, domain and register', () => {
     const glosses = $('.definitions .gloss');
     expect(glosses.eq(0).find('.domain').text()).toBe('(Law)');
     expect(glosses.eq(0).find('.geo').length).toBe(0);
-    expect(glosses.eq(1).find('.geo').text()).toBe('(Latin America) (= discutir)');
+    expect(glosses.eq(1).find('.geo').text()).toBe('(Latin America)');
+    expect(glosses.eq(1).find('.lbl').text()).toBe('(= discutir)');
+    expect(glosses.eq(1).find('.geo').text()).not.toContain('discutir');
     expect(glosses.eq(1).find('.domain').length).toBe(0);
 });
 
@@ -173,7 +175,8 @@ test('does not repeat a register already contained in the geo marker', () => {
 
     renderWord(word);
 
-    expect($('.definitions .gloss .geo').text()).toBe('(US) (vulgar)');
+    expect($('.definitions .gloss .geo').text()).toBe('(US)');
+    expect($('.definitions .gloss .lbl').text()).toBe('(vulgar)');
     expect($('.definitions .gloss .register').length).toBe(0);
 });
 
