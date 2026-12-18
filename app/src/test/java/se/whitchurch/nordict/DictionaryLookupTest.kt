@@ -1,0 +1,123 @@
+package se.whitchurch.nordict
+
+import com.google.common.truth.Truth.assertThat
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import java.util.Collections
+
+/**
+ * Resolution behind a reader/autolink query: an exact match (or a singular
+ * fallback for inflected forms) opens the word, under a combined selection the
+ * matching dictionaries merge into one page, and anything else lands on the
+ * search-results destination. Runs on a plain JVM against a MockWebServer, no
+ * Android/Compose involved.
+ */
+class DictionaryLookupTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var client: OkHttpClient
+    private lateinit var dle: DleDictionary
+    private lateinit var est: EstDictionary
+    private lateinit var dleSearch: String
+    private lateinit var estSearch: String
+    private val searchQueries = Collections.synchronizedList(mutableListOf<String>())
+
+    @Before
+    fun setUp() {
+        dleSearch = TestFixtures.fixtureText("../testdata/dle-search.json")
+        estSearch = TestFixtures.fixtureText("../testdata/est-search.json")
+        searchQueries.clear()
+
+        server = MockWebServer()
+        server.start()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl ?: return MockResponse().setResponseCode(404)
+                val path = url.encodedPath
+                val q = url.queryParameter("q").orEmpty()
+                if (path == "/srv/keys" || path == "/diccionario-estudiante/srv/keys") {
+                    searchQueries.add(q)
+                    return when {
+                        q != "frente" -> MockResponse().setBody("[]")
+                        path.startsWith("/diccionario-estudiante/") ->
+                            MockResponse().setBody(estSearch)
+                        else -> MockResponse().setBody(dleSearch)
+                    }
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+
+        client = OkHttpClient()
+        val root = server.url("/").toString().removeSuffix("/")
+        dle = DleDictionary(client, root)
+        est = EstDictionary(client, "$root/diccionario-estudiante")
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun exactMatchOpensTheWord() {
+        val result = resolveDictionaryLookup("frente", emptyList(), dle)
+
+        assertThat(result).isInstanceOf(DictionaryLookupResult.Word::class.java)
+        val word = result as DictionaryLookupResult.Word
+        assertThat(word.title).isEqualTo("frente")
+        assertThat(word.uri.toString()).isEqualTo(server.url("/frente").toString())
+    }
+
+    @Test
+    fun inflectedFormFallsBackToTheSingular() {
+        val result = resolveDictionaryLookup("frentes", emptyList(), dle)
+
+        assertThat(result).isInstanceOf(DictionaryLookupResult.Word::class.java)
+        assertThat((result as DictionaryLookupResult.Word).title).isEqualTo("frente")
+        // The raw form is searched first, then the singular candidates in order
+        // ("frent", "frente"), so the real headword is the last lookup.
+        assertThat(searchQueries.first()).isEqualTo("frentes")
+        assertThat(searchQueries.last()).isEqualTo("frente")
+    }
+
+    @Test
+    fun noMatchFallsThroughToTheSearchResults() {
+        val result = resolveDictionaryLookup("zzz", emptyList(), dle)
+
+        assertThat(result).isEqualTo(DictionaryLookupResult.NoMatch("zzz"))
+    }
+
+    @Test
+    fun blankQueryIsNoMatch() {
+        assertThat(resolveDictionaryLookup("   ", emptyList(), dle))
+            .isEqualTo(DictionaryLookupResult.NoMatch(""))
+    }
+
+    @Test
+    fun combinedSelectionMergesTheMatchingDictionaries() {
+        val result = resolveDictionaryLookup("frente", listOf(dle, est), dle)
+
+        assertThat(result).isInstanceOf(DictionaryLookupResult.Combined::class.java)
+        val combined = result as DictionaryLookupResult.Combined
+        assertThat(combined.title).isEqualTo("frente")
+        assertThat(combined.sources.map { it.tag }).containsExactly("DLE", "EST").inOrder()
+        assertThat(combined.sources.map { it.uri.toString() })
+            .containsExactly(
+                server.url("/frente").toString(),
+                server.url("/diccionario-estudiante/frente").toString()
+            ).inOrder()
+    }
+
+    @Test
+    fun combinedSelectionWithoutMatchShowsSearchResults() {
+        assertThat(resolveDictionaryLookup("zzz", listOf(dle, est), dle))
+            .isEqualTo(DictionaryLookupResult.NoMatch("zzz"))
+    }
+}

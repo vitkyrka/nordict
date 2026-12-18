@@ -783,6 +783,65 @@ plain JUnit goldens + MockWebServer — search endpoint must NOT be the mobile
 host), fixtures `testdata/wfr/table.{html,json}` and `testdata/wfr-search.json`.
 CLI: `wfr table` / `wfr table --search` (or `--dict wfr --file …` offline).
 
+## Dictionary lookup intents (ebook readers)
+
+Nordict registers on `MainActivity` as a dictionary provider, so ebook readers
+(Librera, Moon+ Reader, …) and dictionary front-ends can send a selected word
+straight to it. Supported actions and the extras they read (all trimmed; the
+first non-blank wins):
+
+| action | extras |
+| --- | --- |
+| `colordict.intent.action.SEARCH` | `EXTRA_QUERY`, `query`, `EXTRA_TEXT` |
+| `aard2.lookup` | `query`, `EXTRA_QUERY`, `EXTRA_TEXT` |
+| `android.intent.action.SEARCH` | `query`, `EXTRA_QUERY`, `EXTRA_TEXT` |
+| `android.intent.action.PROCESS_TEXT` (`text/plain`) | `EXTRA_PROCESS_TEXT`, `EXTRA_PROCESS_TEXT_READONLY`, `EXTRA_TEXT` |
+| `android.intent.action.SEND` (`text/plain`) | `EXTRA_TEXT` |
+
+`DictionaryIntents.queryOf(intent)` does that extraction (Librera's
+`DictsHelper` sends `colordict…SEARCH`+`EXTRA_QUERY`, `PROCESS_TEXT` with all
+three text extras, `SEARCH` with `SearchManager.QUERY`, and `SEND` with
+`EXTRA_TEXT`). The activity is `singleTop`, so a lookup while it is already
+open arrives through `onNewIntent` instead of stacking instances.
+
+The query is resolved exactly like a `/search/` autolink click in a word page
+(`resolveDictionaryLookup` in `DictionaryIntents.kt`, shared with
+`WordViewModel.linkSearch`): a combined multi-dictionary selection probes every
+active dictionary through `MultiDict.resolveExactWithQuery` and opens the merged
+page; otherwise `ExactMatch.resolveWithSearch` opens the current dictionary's
+exact match, including the `singularCandidates` fallback (`casas` → `casa`).
+Anything else lands on the search-results destination (`searchRoute(query)`,
+where `fullSearch` renders that dictionary's hits) — unlike an autolink click,
+which merely prefills the search sheet.
+
+Cold start (`onCreate`, only when `savedInstanceState == null` so a
+configuration change does not re-resolve the launch intent) keeps the query in
+`pendingQuery` until `NordictApp` hands over the `NavHostController` via
+`onNavController`; the lookup then runs on `Dispatchers.IO` and navigates on the
+main thread. A newer lookup bumps `lookupGeneration` and cancels the previous
+job so a slow response cannot land late. A reader query always wins over the
+persisted `lastWhere` view.
+
+Tests: `DictionaryIntentsTest` (extraction), `DictionaryLookupTest` (plain-JVM
+resolution against a MockWebServer) and `DictionaryIntentNavigationTest`
+(Robolectric cold starts through `ActivityScenario`: exact word over a persisted
+view, `frentes`→`frente`, no-match search results, combined DLE+EST). Note the
+warm `onNewIntent` path is not covered by Robolectric — `ActivityScenario`
+cannot destroy an activity after a manually delivered intent (the test thread
+owns the main looper and `close()` waits forever) — so verify it on a device:
+
+```sh
+adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s <serial> shell pm clear se.whitchurch.nordict
+# cold start, exact match
+adb -s <serial> shell am start -a colordict.intent.action.SEARCH --es EXTRA_QUERY casa
+# warm lookup while the app is open (singleTop -> onNewIntent)
+adb -s <serial> shell am start -a colordict.intent.action.SEARCH --es EXTRA_QUERY mesa
+# inflected form -> singular, and no-match -> search results
+adb -s <serial> shell am start -a android.intent.action.SEARCH --es query casas
+adb -s <serial> shell am start -a android.intent.action.SEARCH --es query zzzzqqq
+```
+
 ## Conventions / gotchas
 
 - All Kotlin source is in one package, `se.whitchurch.nordict`, in both

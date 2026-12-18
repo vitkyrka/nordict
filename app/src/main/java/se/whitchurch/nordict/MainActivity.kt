@@ -20,6 +20,11 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import se.whitchurch.nordict.Ordboken.Where
 import se.whitchurch.nordict.ui.theme.NordictTheme
 
@@ -37,6 +42,11 @@ class MainActivity : AppCompatActivity() {
     /** Set once [NordictApp] composes; read by the debug agent driver. */
     var navController: NavHostController? = null
         private set
+
+    /** A reader query waiting for the NavHost controller to attach. */
+    private var pendingQuery: String? = null
+    private var lookupJob: Job? = null
+    private var lookupGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,11 +69,21 @@ class MainActivity : AppCompatActivity() {
         val ordboken = Ordboken.getInstance(this)
         mOrdboken = ordboken
 
+        // An incoming reader/dictionary lookup wins over the persisted last
+        // view. A restored activity keeps its saved back stack instead of
+        // re-resolving the same launch intent.
+        val incomingQuery = if (savedInstanceState == null) {
+            DictionaryIntents.queryOf(intent)
+        } else {
+            null
+        }
+        pendingQuery = incomingQuery
+
         // Initial route from the persisted last view. A fresh install has no
         // persisted state and lands on the search screen (empty query = history).
         var initialRoute: String? = null
         var initialQuery = ""
-        if (ordboken.hasPersistedState) {
+        if (incomingQuery == null && ordboken.hasPersistedState) {
             when (ordboken.lastWhere) {
                 Where.WORD -> ordboken.lastWhat?.let {
                     initialRoute = wordRoute(
@@ -81,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         }
         // A VIEW/data intent (e.g. tests) routes straight to a word.
         val data = intent.dataString
-        if (initialRoute == null && data != null) {
+        if (incomingQuery == null && initialRoute == null && data != null) {
             initialRoute = wordRoute(data, intent.getStringExtra("title") ?: "")
         }
 
@@ -100,7 +120,13 @@ class MainActivity : AppCompatActivity() {
                             ordboken = ordboken,
                             initialRoute = initialRoute,
                             initialQuery = initialQuery,
-                            onNavController = { navController = it }
+                            onNavController = { nav ->
+                                navController = nav
+                                pendingQuery?.let { pending ->
+                                    pendingQuery = null
+                                    resolveAndShowLookup(pending)
+                                }
+                            }
                         )
                     }
                 }
@@ -141,10 +167,51 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    override fun onNewIntent(intent: Intent) {
+    public override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        val query = DictionaryIntents.queryOf(intent)
+        if (query != null) {
+            resolveAndShowLookup(query)
+            return
+        }
         intent.dataString?.let { data ->
             navController?.navigate(wordRoute(data, intent.getStringExtra("title") ?: ""))
+        }
+    }
+
+    /**
+     * Resolves a dictionary/reader query off the main thread using the same
+     * exact-match + singular-fallback path as an autolink click, then opens the
+     * matched word (or combined page) directly, or the search-results
+     * destination when nothing matches. A newer query supersedes an in-flight
+     * one so a stale lookup cannot land late.
+     */
+    private fun resolveAndShowLookup(rawQuery: String) {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) return
+        val ordboken = mOrdboken ?: return
+        if (navController == null) {
+            pendingQuery = query
+            return
+        }
+        val active = ordboken.activeDicts
+        val dictionary = ordboken.currentDictionary
+        val generation = ++lookupGeneration
+        lookupJob?.cancel()
+        lookupJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                resolveDictionaryLookup(query, active, dictionary)
+            }
+            if (generation != lookupGeneration) return@launch
+            when (result) {
+                is DictionaryLookupResult.Word ->
+                    navigateToWord(result.uri.toAndroidUri(), result.title)
+                is DictionaryLookupResult.Combined ->
+                    navigateToSources(result.sources, result.title, null)
+                is DictionaryLookupResult.NoMatch ->
+                    navigateToSearch(result.query)
+            }
         }
     }
 
