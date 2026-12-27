@@ -293,22 +293,64 @@ const renderHomonymNav = (entries, labels, currentIndex) => `
     </nav>
 `;
 
-const renderHomonymPage = (entries) => {
+const pronunciationBlock = (text, className = '') => text
+    ? `<div class="pronunciation${className ? ` ${className}` : ''}"><a class="normalx">${text}</a></div>`
+    : '';
+
+// CA-EN is the only Catalan dictionary carrying IPA; combined entries tag the
+// source dictionary in `ref` ("CA-EN::1") and `dictionary` ("CA-EN"), while a
+// plain CA-EN Word carries its tag in `word.dict`.
+const isCaEnEntry = (entry) =>
+    entry.dictionary === 'CA-EN' || (entry.ref || '').startsWith('CA-EN::');
+
+// Word-page banner pronunciation: the CA-EN IPA from the loaded word (or from
+// a CA-EN entry already present in a combined word), shown prominently above
+// the dictionary nav/list. Other dictionaries keep their own header
+// pronunciation in the entry template.
+const pagePronunciation = (word, entries) => {
+    const list = entries || [];
+    const hasCaEn = word.dict === 'CA-EN' ||
+        word.dictionary === 'CA-EN' ||
+        list.some(isCaEnEntry);
+    if (!hasCaEn) return '';
+    const direct = (word.pronunciation || '').trim();
+    if (direct) return direct;
+    const caEnEntry = list.find(entry =>
+        isCaEnEntry(entry) && (entry.pronunciation || '').trim());
+    return caEnEntry ? caEnEntry.pronunciation.trim() : '';
+};
+
+const renderHomonymPage = (entries, topPron = '') => {
     const labels = homonymLabels(entries);
-    return entries.map((entry, i) => `
+    const top = pronunciationBlock(topPron, 'page-pronunciation');
+    return top + entries.map((entry, i) => {
+        const content = topPron && (entry.pronunciation || '').trim() === topPron
+            ? { ...entry, pronunciation: '' }
+            : entry;
+        return `
         <section id="hom-${i + 1}" class="homonym-entry">
             ${renderHomonymNav(entries, labels, i)}
-            ${template(entry)}
+            ${template(content)}
         </section>
-    `).join('');
+    `;
+    }).join('');
 };
 
 function renderWord(word) {
     const entries = (word.mHomonymEntries && word.mHomonymEntries.length > 1)
         ? word.mHomonymEntries
         : null;
+    const topPron = pagePronunciation(word, word.mHomonymEntries);
 
-    document.getElementById('content').innerHTML = entries ? renderHomonymPage(entries) : template(word);
+    if (entries) {
+        document.getElementById('content').innerHTML = renderHomonymPage(entries, topPron);
+        return;
+    }
+    const content = topPron && (word.pronunciation || '').trim() === topPron
+        ? { ...word, pronunciation: '' }
+        : word;
+    document.getElementById('content').innerHTML =
+        pronunciationBlock(topPron, 'page-pronunciation') + template(content);
 }
 
 // ---- Card back ----
@@ -340,9 +382,7 @@ function renderCardWord(word) {
     // per-dictionary sections, and drops the identical line from its own
     // section so it appears only once.
     const topPron = (word.pronunciation || '').trim();
-    const top = topPron
-        ? `<div class="pronunciation card-pronunciation"><a class="normalx">${topPron}</a></div>`
-        : '';
+    const top = pronunciationBlock(topPron, 'card-pronunciation');
     const sections = entries.map(entry => renderCardEntry(
         topPron && (entry.pronunciation || '').trim() === topPron
             ? { ...entry, pronunciation: '' }

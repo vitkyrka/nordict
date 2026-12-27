@@ -622,6 +622,96 @@ test('omits pronunciation element when absent', () => {
     expect($('.pronunciation').length).toBe(0);
 });
 
+test('combined Catalan page shows CA-EN IPA at the top before the dictionary nav', () => {
+    renderWord({
+        mTitle: 'taula',
+        dict: 'CA-ES',
+        dictionary: 'CA-ES',
+        pronunciation: '',
+        definitions: [],
+        idioms: [],
+        mHomonymEntries: [
+            {
+                mTitle: 'taula',
+                ref: 'CA-ES::1',
+                dictionary: 'CA-ES',
+                pronunciation: '',
+                definitions: [cardDef('mesa.', 'femení')],
+                idioms: []
+            },
+            {
+                mTitle: 'taula',
+                ref: 'CA-EN::1',
+                dictionary: 'CA-EN',
+                pronunciation: 'táwlə',
+                definitions: [cardDef('table.', 'femení')],
+                idioms: []
+            }
+        ]
+    });
+
+    // The banner is the very first thing on the page, before the homonym /
+    // dictionary nav rows and sections.
+    const first = $('#content').children().first();
+    expect(first.hasClass('pronunciation')).toBe(true);
+    expect(first.hasClass('page-pronunciation')).toBe(true);
+    expect(first.text()).toBe('táwlə');
+    expect(first.next().hasClass('homonym-entry')).toBe(true);
+    expect($('.homonym-nav').length).toBe(2);
+    // The IPA appears once; the CA-EN section no longer repeats it.
+    expect($('.pronunciation').length).toBe(1);
+    expect($('.homonym-entry .pronunciation').length).toBe(0);
+});
+
+test('plain CA-EN page shows its IPA as the top banner without duplication', () => {
+    renderWord({
+        mTitle: 'taula',
+        dict: 'CA-EN',
+        pronunciation: 'táwlə',
+        definitions: [cardDef('table.', 'femení')],
+        idioms: []
+    });
+
+    const first = $('#content').children().first();
+    expect(first.hasClass('page-pronunciation')).toBe(true);
+    expect(first.text()).toBe('táwlə');
+    expect($('.pronunciation').length).toBe(1);
+    expect($('header .pronunciation').length).toBe(0);
+});
+
+test('Catalan page without a CA-EN entry keeps the inline pronunciation only', () => {
+    renderWord({
+        mTitle: 'taula',
+        dict: 'CA-ES',
+        dictionary: 'CA-ES',
+        pronunciation: '',
+        definitions: [cardDef('mesa.', 'femení')],
+        idioms: [],
+        mHomonymEntries: [
+            {
+                mTitle: 'taula',
+                ref: 'CA-ES::1',
+                dictionary: 'CA-ES',
+                pronunciation: '',
+                definitions: [cardDef('mesa.', 'femení')],
+                idioms: []
+            },
+            {
+                mTitle: 'taula',
+                ref: 'GDLC::1',
+                dictionary: 'GDLC',
+                pronunciation: '',
+                definitions: [cardDef('mesa.', 'femení')],
+                idioms: []
+            }
+        ]
+    });
+
+    expect($('.page-pronunciation').length).toBe(0);
+    expect($('.pronunciation').length).toBe(0);
+    expect($('#content').children().first().hasClass('homonym-entry')).toBe(true);
+});
+
 test('renders sense numbers on definitions and interleaved idioms', () => {
     const word = {
         mTitle: 'cap',
