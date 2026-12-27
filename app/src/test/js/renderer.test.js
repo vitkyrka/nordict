@@ -1431,3 +1431,48 @@ test('card renders a cross-dictionary merge as separated labeled sections', () =
     expect($('.homonym-entry').eq(0).find('.definition').text()).toContain('Dicho de una persona');
     expect($('.homonym-entry').eq(1).find('.definition').text()).toContain('Que es distinto');
 });
+
+test('card renders pronunciation in the header for a single selection', () => {
+    renderCardWord({
+        mTitle: 'taula',
+        pronunciation: 'táwlə',
+        definitions: [cardDef('mesa.', 'femení')],
+        idioms: []
+    });
+
+    expect($('.pronunciation').length).toBe(1);
+    expect($('header .pronunciation').text()).toBe('táwlə');
+});
+
+test('card shows the word-level pronunciation once at the top of merged sections', () => {
+    renderCardWord({
+        mTitle: 'taula',
+        dictionary: 'combined',
+        pronunciation: 'táwlə',
+        definitions: [],
+        idioms: [],
+        mHomonymEntries: [
+            {
+                mTitle: 'taula',
+                ref: 'CA-ES::1',
+                dictionary: 'CA-ES',
+                pronunciation: '',
+                definitions: [cardDef('mesa.')],
+                idioms: []
+            },
+            {
+                mTitle: 'taula',
+                ref: 'CA-EN::1',
+                dictionary: 'CA-EN',
+                pronunciation: 'táwlə',
+                definitions: [cardDef('table.')],
+                idioms: []
+            }
+        ]
+    });
+
+    expect($('.pronunciation').length).toBe(1);
+    expect($('.pronunciation').text()).toBe('táwlə');
+    expect($('#content').children().first().hasClass('pronunciation')).toBe(true);
+    expect($('.homonym-entry .pronunciation').length).toBe(0);
+});

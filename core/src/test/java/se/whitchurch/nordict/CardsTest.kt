@@ -45,6 +45,51 @@ class CardsTest {
         ).first { it.dictionary == "Collins Spanish-English" }
     }
 
+    private fun parseCaEsTaula(): Word {
+        val page = Goldens.fixtureText("../testdata/ca-es/taula.html")
+        return DiccionariParser.parse(
+            page,
+            httpUrl("https://www.diccionari.cat/catala-castella/taula"),
+            "CA-ES", "diccionari-ca-es", true
+        ).single()
+    }
+
+    private fun parseCaEnTaula(): Word {
+        val page = Goldens.fixtureText("../testdata/ca-en/taula.html")
+        return DiccionariParser.parse(
+            page,
+            httpUrl("https://www.diccionari.cat/catala-angles/taula"),
+            "CA-EN", "diccionari-ca-en", true
+        ).single()
+    }
+
+    private fun parseCaEsCap(): Word {
+        val page = Goldens.fixtureText("../testdata/ca-es/cap.html")
+        return DiccionariParser.parse(
+            page,
+            httpUrl("https://www.diccionari.cat/cerca/ca-es?search_api_fulltext_cust=cap&show=title"),
+            "CA-ES", "diccionari-ca-es", true
+        ).first()
+    }
+
+    private fun parseCaEnCap(): Word {
+        val page = Goldens.fixtureText("../testdata/ca-en/cap.html")
+        return DiccionariParser.parse(
+            page,
+            httpUrl("https://www.diccionari.cat/cerca/ca-en?search_api_fulltext_cust=cap&show=title"),
+            "CA-EN", "diccionari-ca-en", true
+        ).first { it.mTitle == "cap" }
+    }
+
+    private fun parseGdlcCap(): Word {
+        val page = Goldens.fixtureText("../testdata/gdlc/cap.html")
+        return DiccionariParser.parse(
+            page,
+            httpUrl("https://www.diccionari.cat/cerca/GDLC?search_api_fulltext_cust=cap&show=title"),
+            "GDLC", "diccionari-gdlc", false
+        ).first { it.mTitle == "cap" }
+    }
+
     // ---- proposals ----
 
     @Test
@@ -406,6 +451,100 @@ class CardsTest {
         // entry, even on a combined word.
         assertThat(card.idioms).containsExactly(idiom)
         assertThat(card.mHomonymEntries).isEmpty()
+    }
+
+    // ---- Catalan IPA from CA-EN ----
+
+    @Test
+    fun buildCardWord_catalanCard_alwaysCarriesCaEnPronunciation() {
+        val caes = parseCaEsTaula()
+        val caen = parseCaEnTaula()
+        val entries = MultiDict.entriesFor("CA-ES", caes) + MultiDict.entriesFor("CA-EN", caen)
+        val combined = Word.combined(caes, "combined", entries, "taula", null)
+
+        // Choosing a CA-ES definition (or idiom) still gets the CA-EN IPA at
+        // the top of the card.
+        val caesDef = caes.definitions.first()
+        val defCard = Cards.buildCardWord(combined, listOf(caesDef), emptyList())
+        assertThat(defCard.pronunciation).isEqualTo("táwlə")
+        assertThat(defCard.definitions).containsExactly(caesDef)
+        assertThat(defCard.mHomonymEntries).isEmpty()
+
+        val idiom = caes.idioms.first()
+        val idiomCard = Cards.buildCardWord(combined, emptyList(), listOf(idiom))
+        assertThat(idiomCard.pronunciation).isEqualTo("táwlə")
+        assertThat(idiomCard.idioms).containsExactly(idiom)
+        assertThat(idiomCard.mHomonymEntries).isEmpty()
+    }
+
+    @Test
+    fun buildCardWord_catalanMergedAcrossDictionaries_carriesCaEnPronunciation() {
+        val caes = parseCaEsTaula()
+        val caen = parseCaEnTaula()
+        val entries = MultiDict.entriesFor("CA-ES", caes) + MultiDict.entriesFor("CA-EN", caen)
+        val combined = Word.combined(caes, "combined", entries, "taula", null)
+
+        val card = Cards.buildCardWord(
+            combined,
+            listOf(caes.definitions.first(), caen.definitions.first()),
+            emptyList()
+        )
+        assertThat(card.mHomonymEntries).hasSize(2)
+        assertThat(card.pronunciation).isEqualTo("táwlə")
+    }
+
+    @Test
+    fun buildCardWord_catalanWithCaEnBase_carriesPronunciationForOtherDictDef() {
+        val caes = parseCaEsTaula()
+        val caen = parseCaEnTaula()
+        val entries = MultiDict.entriesFor("CA-EN", caen) + MultiDict.entriesFor("CA-ES", caes)
+        val combined = Word.combined(caen, "combined", entries, "taula", null)
+
+        val card = Cards.buildCardWord(combined, listOf(caes.definitions.first()), emptyList())
+        assertThat(card.pronunciation).isEqualTo("táwlə")
+        assertThat(card.mHomonymEntries).isEmpty()
+    }
+
+    @Test
+    fun buildCardWord_catalanWithoutCaEnEnabled_hasNoPronunciation() {
+        val caes = parseCaEsCap()
+        val gdlc = parseGdlcCap()
+        val entries = MultiDict.entriesFor("CA-ES", caes) + MultiDict.entriesFor("GDLC", gdlc)
+        val combined = Word.combined(caes, "combined", entries, "cap", null)
+
+        // CA-EN was not part of the lookup, so no IPA is invented (and no
+        // extra fetch is made for it).
+        val card = Cards.buildCardWord(combined, listOf(caes.definitions.first()), emptyList())
+        assertThat(card.pronunciation).isEmpty()
+    }
+
+    @Test
+    fun buildCardWord_plainCaEnCard_keepsPronunciation() {
+        val caen = parseCaEnTaula()
+        val card = Cards.buildCardWord(caen, listOf(caen.definitions.first()), emptyList())
+        assertThat(card.pronunciation).isEqualTo("táwlə")
+    }
+
+    @Test
+    fun buildCardWord_catalanHomographs_preferSelectedCaEnEntryPronunciation() {
+        val caes = parseCaEsCap()
+        val caen = parseCaEnCap()
+        val entries = MultiDict.entriesFor("CA-ES", caes) + MultiDict.entriesFor("CA-EN", caen)
+        val combined = Word.combined(caes, "combined", entries, "cap", null)
+
+        // The page has two CA-EN homographs with different IPAs: "cap" (káp)
+        // and "cap-rossenc" (kàbrusɛ́ŋ).
+        val rossenc = caen.mHomonymEntries.first { it.mTitle == "cap-rossenc" }
+        val rossencCard = Cards.buildCardWord(
+            combined, listOf(rossenc.definitions.first()), emptyList()
+        )
+        assertThat(rossencCard.pronunciation).isEqualTo("kàbrusɛ́ŋ")
+
+        // A CA-ES selection falls back to the first CA-EN pronunciation.
+        val caesCard = Cards.buildCardWord(
+            combined, listOf(caes.definitions.first()), emptyList()
+        )
+        assertThat(caesCard.pronunciation).isEqualTo("káp")
     }
 
     // ---- idiom examples ----

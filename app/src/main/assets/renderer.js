@@ -330,9 +330,25 @@ function renderCardWord(word) {
         ? word.mHomonymEntries
         : null;
 
-    document.getElementById('content').innerHTML = entries
-        ? entries.map(renderCardEntry).join('')
-        : template(word);
+    if (!entries) {
+        document.getElementById('content').innerHTML = template(word);
+        return;
+    }
+
+    // A cross-dictionary card keeps the word-level pronunciation (e.g. the
+    // CA-EN IPA carried onto a Catalan card) at the very top, above the
+    // per-dictionary sections, and drops the identical line from its own
+    // section so it appears only once.
+    const topPron = (word.pronunciation || '').trim();
+    const top = topPron
+        ? `<div class="pronunciation card-pronunciation"><a class="normalx">${topPron}</a></div>`
+        : '';
+    const sections = entries.map(entry => renderCardEntry(
+        topPron && (entry.pronunciation || '').trim() === topPron
+            ? { ...entry, pronunciation: '' }
+            : entry
+    )).join('');
+    document.getElementById('content').innerHTML = top + sections;
 }
 
 // For Node.js testing

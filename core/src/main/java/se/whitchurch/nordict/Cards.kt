@@ -184,6 +184,46 @@ object Cards {
         }
 
     /**
+     * The Catalan pronunciation IPA from CA-EN when that dictionary's entry
+     * was already part of the loaded word (a combined lookup that included
+     * CA-EN, or a plain CA-EN word). Cards always show this at the top,
+     * whichever dictionary's definitions/idioms were chosen — but CA-EN is
+     * never fetched just for a card: a word loaded without CA-EN returns "".
+     *
+     * Combined entries are tagged with the source dictionary in `ref`
+     * (`"CA-EN::1"`) and `dictionary` ("CA-EN"). When the selection itself
+     * came from CA-EN, prefer that entry's pronunciation so homographs keep
+     * their own IPA; otherwise fall back to the first non-empty CA-EN one.
+     */
+    private fun caEnPronunciation(
+        word: Word,
+        defs: List<Word.Definition>,
+        idioms: List<Word.Idiom>
+    ): String {
+        val combined = word.mHomonymEntries.any { MultiDict.isCombinedRef(it.ref) }
+        val caEnEntries = when {
+            combined -> word.mHomonymEntries.filter { entry ->
+                entry.dictionary == "CA-EN" || entry.ref.startsWith("CA-EN::")
+            }
+            word.dict == "CA-EN" -> word.mHomonymEntries
+            else -> emptyList()
+        }
+        if (caEnEntries.isEmpty()) {
+            return if (!combined && word.dict == "CA-EN") word.pronunciation.trim() else ""
+        }
+        val selectedEntry = caEnEntries.firstOrNull { entry ->
+            defs.any { entry.defines(it) } ||
+                idioms.any { idiom -> entry.idioms.any { it === idiom } }
+        }
+        selectedEntry?.pronunciation?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        caEnEntries.asSequence()
+            .map { it.pronunciation.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            ?.let { return it }
+        return if (word.dict == "CA-EN" && !combined) word.pronunciation.trim() else ""
+    }
+
+    /**
      * Page-order sort key for a selected definition: its index in the master
      * list, or, for a Collins split copy, its parent's index plus the gloss's
      * position within the parent — so split senses from one POS group sort in
@@ -239,6 +279,7 @@ object Cards {
         val orderedIdioms = idioms.sortedBy { idiomPageKey(masterIdioms, it) }
         val title = orderedDefs.mapNotNull { it.title }.firstOrNull() ?: word.mTitle
         val card = Word(word.dict, title, word.mSlug, word.summary, word.uri)
+        val caEnIpa = caEnPronunciation(word, orderedDefs, orderedIdioms)
         val combined = word.mHomonymEntries.any { MultiDict.isCombinedRef(it.ref) }
         if (!combined) {
             card.dictionary = word.dictionary
@@ -246,7 +287,7 @@ object Cards {
             card.conjugation = word.conjugation
             card.participle = word.participle
             card.etymology = word.etymology
-            card.pronunciation = word.pronunciation
+            card.pronunciation = caEnIpa.ifEmpty { word.pronunciation }
             card.definitions.addAll(orderedDefs)
             card.idioms.addAll(orderedIdioms)
             return card
@@ -268,12 +309,15 @@ object Cards {
             card.conjugation = entry?.conjugation ?: word.conjugation
             card.participle = entry?.participle ?: word.participle
             card.etymology = entry?.etymology ?: word.etymology
-            card.pronunciation = entry?.pronunciation ?: word.pronunciation
+            card.pronunciation = caEnIpa.ifEmpty {
+                entry?.pronunciation ?: word.pronunciation
+            }
             card.definitions.addAll(selection.first)
             card.idioms.addAll(selection.second)
             return card
         }
         card.dictionary = word.dictionary
+        card.pronunciation = caEnIpa
         // Sections follow the page's dictionary order, not toggle order.
         val pageOrder = word.mHomonymEntries.withIndex().associate { it.value to it.index }
         val ordered = groups.entries.sortedBy { (entry, _) ->

@@ -30,11 +30,13 @@ import se.whitchurch.nordict.CardProposal
 import se.whitchurch.nordict.Cards
 import se.whitchurch.nordict.Word
 import se.whitchurch.nordict.CollinsParser
+import se.whitchurch.nordict.DiccionariParser
 import se.whitchurch.nordict.DleDictionary
 import se.whitchurch.nordict.EstDictionary
 import se.whitchurch.nordict.GdlcDictionary
 import se.whitchurch.nordict.LeRobertDictionary
 import se.whitchurch.nordict.MainActivity
+import se.whitchurch.nordict.MultiDict
 import se.whitchurch.nordict.Ordboken
 import se.whitchurch.nordict.TestFixtures
 import java.io.File
@@ -602,6 +604,11 @@ class AppDriverTest {
                 it.definitions.singleOrNull()?.pos == "masculine noun"
         }
         CardActivity.debugAnkiApi = RecordingAnkiApi()
+        // The test is about created entries disappearing from the card view;
+        // don't let CardActivity's preload hit the live Collins sound host
+        // (a 404 there falls into the hidden-WebView fallback and can stall
+        // the Robolectric test past its readiness timeout).
+        masc.audio.clear()
         Ordboken.getInstance(app!!).currentWord = masc
         launchCardActivity()
         awaitCondition { (trackedActivity() as? CardActivity)?.isCardReady() == true }
@@ -687,6 +694,41 @@ class AppDriverTest {
         assertThat(renderedCardWords).hasSize(2)
         assertThat(renderedCardWords.last().definitions).isEmpty()
         assertThat(renderedCardWords.last().idioms).hasSize(1)
+    }
+
+    @Test
+    fun previewCardCarriesCaEnPronunciationForCatalanDefinitionFromOtherDictionary() {
+        TestFixtures.requireTestdata()
+        val caes = DiccionariParser.parse(
+            TestFixtures.fixtureText("../testdata/ca-es/taula.html"),
+            "https://www.diccionari.cat/catala-castella/taula".toHttpUrl(),
+            "CA-ES", "diccionari-ca-es", true
+        ).single()
+        val caen = DiccionariParser.parse(
+            TestFixtures.fixtureText("../testdata/ca-en/taula.html"),
+            "https://www.diccionari.cat/catala-angles/taula".toHttpUrl(),
+            "CA-EN", "diccionari-ca-en", true
+        ).single()
+        val combined = Word.combined(
+            caes,
+            "combined",
+            MultiDict.entriesFor("CA-ES", caes) + MultiDict.entriesFor("CA-EN", caen),
+            "taula",
+            null
+        )
+        CardActivity.debugAnkiApi = RecordingAnkiApi()
+        launchMain()
+        Ordboken.getInstance(app!!).currentWord = combined
+        launchCardActivity()
+        awaitCondition { (trackedActivity() as? CardActivity)?.isCardReady() == true }
+
+        // The first proposal is a CA-ES definition (whose own entry has no
+        // IPA); the card word still carries CA-EN's IPA at the top.
+        val preview = drive(AgentCommand(op = AgentOps.PREVIEW_CARD))
+        assertThat(preview.ok).isTrue()
+        assertThat(renderedCardWords).hasSize(1)
+        assertThat(renderedCardWords.last().pronunciation).isEqualTo("táwlə")
+        assertThat(renderedCardWords.last().mHomonymEntries).isEmpty()
     }
 
     @Test
