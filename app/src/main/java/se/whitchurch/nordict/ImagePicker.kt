@@ -30,6 +30,46 @@ import se.whitchurch.nordict.ui.theme.NordictTheme
 
 internal const val GSTATIC_SERVER = "https://encrypted-tbn0.gstatic.com/"
 
+/** Dictionary `lang` code -> name of the language written in that language. */
+internal val IMAGE_SEARCH_LANGUAGE_NAMES = mapOf(
+    "ca" to "català",
+    "es" to "español",
+    "fr" to "français",
+    "pt" to "português",
+    "se" to "svenska",
+    "dk" to "dansk",
+)
+
+/** Dictionary `lang` code -> Google `hl` interface/results language code. */
+internal val GOOGLE_HL_LANGUAGES = mapOf(
+    "ca" to "ca",
+    "es" to "es",
+    "fr" to "fr",
+    "pt" to "pt",
+    "se" to "sv",
+    "dk" to "da",
+)
+
+/**
+ * Appends the dictionary language's own name to the query (e.g. "cama" ->
+ * "cama català") so Google Images returns results in that language even
+ * though it does not strictly honour `hl`. Leaves the query alone if it
+ * already ends with the language name.
+ */
+internal fun imageSearchQuery(query: String, lang: String): String {
+    val trimmed = query.trim()
+    val languageName = IMAGE_SEARCH_LANGUAGE_NAMES[lang] ?: return trimmed
+    if (trimmed.endsWith(" $languageName", ignoreCase = true)) return trimmed
+    if (trimmed.isEmpty()) return languageName
+    return "$trimmed $languageName"
+}
+
+internal fun imageSearchUrl(query: String, lang: String): String {
+    val hl = GOOGLE_HL_LANGUAGES[lang] ?: lang
+    return "https://www.google.com/search?tbm=isch&hl=" + Uri.encode(hl) +
+        "&q=" + Uri.encode(imageSearchQuery(query, lang))
+}
+
 class ImagePicker : AppCompatActivity() {
     private lateinit var ordboken: Ordboken
     private var selected = ArrayList<String>()
@@ -72,9 +112,7 @@ class ImagePicker : AppCompatActivity() {
         val arg = dictImages.joinToString(",") { "\"$it\"" }
 
         fun submitSearch() {
-            ImagePickerWebViewHolder.current?.loadUrl(
-                "https://www.google.$lang/search?tbm=isch&q=" + Uri.encode(query)
-            )
+            ImagePickerWebViewHolder.current?.loadUrl(imageSearchUrl(query, lang))
         }
 
         Scaffold(
@@ -249,7 +287,7 @@ fun ImagePickerWebView(
                     }
                 }
                 addJavascriptInterface(activity.WcmJsObject(), "wcm")
-                loadUrl("https://www.google.$lang/search?tbm=isch&q=" + Uri.encode(initialWord))
+                loadUrl(imageSearchUrl(initialWord, lang))
             }
         }
     )

@@ -1,5 +1,6 @@
 package se.whitchurch.nordict
 
+import android.content.Intent
 import android.os.Looper
 import android.webkit.WebView
 import androidx.compose.runtime.snapshots.Snapshot
@@ -77,6 +78,44 @@ class ImagePickerTest {
         assertThat(load.data).contains("src=\"/images?q=tbn:x\"")
         assertThat(load.mimeType).isEqualTo("text/html")
         assertThat(load.encoding).isEqualTo("UTF-8")
+    }
+
+    @Test
+    fun imageSearchQueryAppendsLanguageNameInThatLanguage() {
+        assertThat(imageSearchQuery("cama", "ca")).isEqualTo("cama català")
+        assertThat(imageSearchQuery("casa", "es")).isEqualTo("casa español")
+        assertThat(imageSearchQuery("table", "fr")).isEqualTo("table français")
+        assertThat(imageSearchQuery("mesa", "pt")).isEqualTo("mesa português")
+        assertThat(imageSearchQuery("hus", "se")).isEqualTo("hus svenska")
+        assertThat(imageSearchQuery("hus", "dk")).isEqualTo("hus dansk")
+        // Already suffixed: leave untouched rather than doubling it.
+        assertThat(imageSearchQuery("cama català", "ca")).isEqualTo("cama català")
+        assertThat(imageSearchQuery("  cama  ", "ca")).isEqualTo("cama català")
+        assertThat(imageSearchQuery("", "ca")).isEqualTo("català")
+        assertThat(imageSearchQuery("word", "xx")).isEqualTo("word")
+    }
+
+    @Test
+    fun imageSearchUrlUsesGoogleComHlAndLanguageName() {
+        assertThat(imageSearchUrl("cama", "ca"))
+            .isEqualTo("https://www.google.com/search?tbm=isch&hl=ca&q=cama%20catal%C3%A0")
+        // App lang codes are not Google hl codes for Swedish/Danish.
+        assertThat(imageSearchUrl("hus", "se"))
+            .isEqualTo("https://www.google.com/search?tbm=isch&hl=sv&q=hus%20svenska")
+        assertThat(imageSearchUrl("hus", "dk"))
+            .isEqualTo("https://www.google.com/search?tbm=isch&hl=da&q=hus%20dansk")
+    }
+
+    @Test
+    fun catalanDictionaryLoadsGoogleSearchWithCatalanLanguageName() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        assertThat(Ordboken.getInstance(app).setLanguage("ca")).isTrue()
+        scenario = ActivityScenario.launch<ImagePicker>(
+            Intent(app, ImagePicker::class.java).putExtra(Intent.EXTRA_TEXT, "cama")
+        )
+        val webView = awaitWebView()
+        assertThat(shadowOf(webView).lastLoadedUrl)
+            .isEqualTo("https://www.google.com/search?tbm=isch&hl=ca&q=cama%20catal%C3%A0")
     }
 
     @Test
