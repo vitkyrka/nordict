@@ -187,7 +187,7 @@ div.pronunciation a.normalx {
  * CA-EN, prominent like a heading rather than the muted in-entry line. */
 div.pronunciation.page-pronunciation {
     color: var(--text-color);
-    font-size: 2em;
+    font-size: 1.5em;
     font-weight: 700;
     line-height: 1.2;
     margin: 0.25em 0 0.45em;
