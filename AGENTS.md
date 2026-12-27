@@ -162,6 +162,7 @@ dumps the shared JSON schema (identical to `testdata/{dle,est,colspan,colfren}/*
 ./gradlew :cli:run --args="ca-es taula"                             # català-castellà (diccionari.cat)
 ./gradlew :cli:run --args="ca-en taula --search"                    # català-anglès autocomplete
 ./gradlew :cli:run --args="wfr table"                               # French Wiktionary
+./gradlew :cli:run --args="wca taula"                               # Catalan Wiktionary
 ./gradlew :cli:run --args="lingpt mesa"                             # Linguee pt-en
 ./gradlew :cli:run --args="infopedia mesa"                          # Infopédia pt
 ./gradlew :cli:run --args="rob table"                               # Le Robert fr
@@ -181,7 +182,7 @@ dumps the shared JSON schema (identical to `testdata/{dle,est,colspan,colfren}/*
 
 Positional first arg selects the dict (default `dle`; aliases: `est`,
 `colspan`/`col`, `colfren`, `didac`, `so`, `sdo`, `ddo`, `lingpt`, `infopedia`,
-`rob`, `wfr`, `gdlc`, `ca-es`, `ca-en`); `--dict <name>` also works. The
+`rob`, `wfr`, `wca`, `gdlc`, `ca-es`, `ca-en`); `--dict <name>` also works. The
 search-first dictionaries (`so`, `sdo`, `ddo`) have no word URL from a headword,
 so a bare `<word>` errors with guidance: list entries with `--search` and open
 one with `--url <result>`, or `--file` a local page (supply `--url` as the
@@ -745,13 +746,14 @@ JUnit goldens + MockWebServer), fixtures `testdata/infopedia/mesa.{html,json}`
 and `testdata/infopedia-search.json`. `tools/download.py` supports `INFOPEDIA`
 (`https://www.infopedia.pt/dicionarios/lingua-portuguesa/<word>`).
 
-## Wiktionary (WFR, French)
+## Wiktionary (WFR French, WCA Catalan)
 
 `Wiktionary` (`:core`) is the abstract base class for Wiktionary language
 variants, parameterized by `shortName` and an optional `baseUrl` (default
 `https://<shortName>.m.wiktionary.org`, tests use a MockWebServer).
 `FrWiktionary` is the concrete French implementation (`WFR`, `lang`/`flagCode`
-`fr`). `get(uri)` validates the host against the base host and the
+`fr`); `CaWiktionary` is the Catalan implementation (`WCA`, `ca`). `get(uri)`
+validates the host against the base host and the
 `<shortName>.m.wiktionary.org`/`.wiktionary.org` domains, strips `__ref`, and
 delegates to `WiktionaryParser.parse`.
 
@@ -778,10 +780,19 @@ pronunciation `<audio><source>` mp3s (transcodes only, ogg/wav dropped) fill
 `parseLegacy` fallback handles older HTML layouts where h3 headings hang
 directly off the first `<section>`.
 
+Catalan Wiktionary uses plain MediaWiki sections (`Català` h2, `Nom`/`Verb`
+h3) rather than the French `titredef` markers: the language section is found
+by its heading, pronunciation comes from `span.IPA` plus the Phonos button's
+`span.ext-phonos a[href]` mp3 transcodes, etymology from the bold `Etimologia`
+metadata item, and definitions are `ol > li` with `span.ib-content` domain
+markers and `dl > dd` examples. `__ref` uses the h3 id.
+
 Tests: `WiktionaryParserTest` + `WiktionaryIntegrationTest` (both `:core`,
 plain JUnit goldens + MockWebServer — search endpoint must NOT be the mobile
-host), fixtures `testdata/wfr/table.{html,json}` and `testdata/wfr-search.json`.
-CLI: `wfr table` / `wfr table --search` (or `--dict wfr --file …` offline).
+host), fixtures `testdata/wfr/table.{html,json}`, `testdata/wca/taula.{html,json}`
+and `testdata/{wfr,wca}-search.json`.
+CLI: `wfr table` / `wfr table --search` / `wca taula` / `wca taula --search`
+(or `--dict wfr|wca --file …` offline).
 
 ## Dictionary lookup intents (ebook readers)
 

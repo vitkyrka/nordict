@@ -200,6 +200,7 @@ class Ordboken private constructor(
         val gdlc = GdlcDictionary(this.client)
         val caes = CatalaCastellaDictionary(this.client)
         val caen = CatalaAnglesDictionary(this.client)
+        val wca = CaWiktionary(this.client)
         val lingpt = LingueeDictionary(this.client)
         // Infopedia is Cloudflare-challenged like Collins: OkHttp first,
         // hidden-WebView fallback the moment a fetch looks challenged.
@@ -207,7 +208,7 @@ class Ordboken private constructor(
         val wfr = FrWiktionary(this.client)
         val rob = LeRobertDictionary(this.client)
         val colfren = CollinsFrenchEnglishDictionary(this.client, pageFetcher = collinsFetcher)
-        return arrayOf(so, ddo, sdo, dle, est, colspan, didac, gdlc, caes, caen, lingpt, infopedia, wfr, rob, colfren)
+        return arrayOf(so, ddo, sdo, dle, est, colspan, didac, gdlc, caes, caen, wca, lingpt, infopedia, wfr, rob, colfren)
     }
 
     fun getWord(uri: Uri): Word? {

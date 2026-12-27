@@ -326,7 +326,16 @@ class Main {
         ),
         diccionariDict("gdlc", "GDLC", "gran-diccionari-de-la-llengua-catalana", "diccionari_gdlc", "diccionari-gdlc", "GDLC", false),
         diccionariDict("ca-es", "CA-ES", "diccionari-catala-castella", "diccionari_ca_es_", "diccionari-ca-es", "catala-castella", true),
-        diccionariDict("ca-en", "CA-EN", "diccionari-catala-angles", "diccionari_ca_en", "diccionari-ca-en", "catala-angles", true)
+        diccionariDict("ca-en", "CA-EN", "diccionari-catala-angles", "diccionari_ca_en", "diccionari-ca-en", "catala-angles", true),
+        Dict(
+            aliases = listOf("wca"),
+            tag = "WCA",
+            lang = "ca",
+            wordUrl = { word -> wiktionaryUrl("ca", word) },
+            searchUrl = { query -> wiktionaryRest("ca", query) },
+            parse = { page, uri -> WiktionaryParser.parse(page, uri, "WCA", "ca") },
+            searchResults = { body -> wiktionarySearchResults(body, "ca") }
+        ),
     )
 
     fun run(args: Array<String>): Int {
@@ -636,7 +645,7 @@ class Main {
               openUri  open a word page URL, selecting the `__ref`-tagged homograph if present
               nextPage move to the next homograph/sub-entry of the loaded page
               back     leave the word view (headless: clear the loaded word)
-              setDict  tag = a dict alias or tag (dle/est/colspan/colfren/didac/gdlc/ca-es/ca-en/so/sdo/ddo/lingpt/infopedia/rob/wfr)
+              setDict  tag = a dict alias or tag (dle/est/colspan/colfren/didac/gdlc/ca-es/ca-en/so/sdo/ddo/lingpt/infopedia/rob/wfr/wca)
                setLang  lang = a language code (es/ca) — selects the first dict of that language
                state    snapshot of {activity, dict, lang, query, word}
                html     device-only: fetch a page's raw HTML via `tag`+`query`/`uri`,
@@ -727,7 +736,7 @@ class Main {
 
             Search-first dictionaries (so/sdo/ddo — and rob routes through search)
             have no word URL from a headword: list entries with '--search', then
-            open one via '--url <result>'. lingpt/infopedia/wfr/colfren fetch a
+            open one via '--url <result>'. lingpt/infopedia/wfr/wca/colfren fetch a
             word page directly like colspan.
 
             options:

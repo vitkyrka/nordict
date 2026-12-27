@@ -63,7 +63,7 @@ class WiktionaryParser {
 
             for (child in mwo.children()) {
                 val langSpan = child.selectFirst("#$shortName")
-                if (langSpan != null) {
+                if (langSpan != null || isLanguageHeading(child, shortName)) {
                     langSection = child
                     // Mark children as open-block for the renderer
                     child.addClass("open-block")
@@ -123,22 +123,43 @@ class WiktionaryParser {
                 }
             }
 
-            // Collect definition sections (h3 with span.titredef)
+            // The Catalan Wiktionary layout keeps pronunciation (Phonos/IPA)
+            // and etymology in a metadata <dl> at the top of the language
+            // section rather than in dedicated h3 sub-sections.
+            if (pronunciationText.isEmpty()) {
+                pronunciationText = extractIpa(langSection)
+            }
+            if (pronunciationAudio.isEmpty()) {
+                pronunciationAudio = collectAudio(langSection, finalBaseUrl)
+            }
+            if (etymologyText.isEmpty()) {
+                etymologyText = extractLabelledEtymology(langSection)
+            }
+
+            // Collect definition sections (h3 with span.titredef, or the
+            // Catalan layout's headword paragraph + <ol> under a POS h3).
             val defSections = ArrayList<Element>()
             for (sub in langSection.select("section")) {
-                val h3 = sub.selectFirst("h3") ?: continue
+                val h3 = directHeading(sub, "h3") ?: sub.selectFirst("h3") ?: continue
                 if (h3.selectFirst("span.titredef") != null) {
                     defSections.add(sub)
                 }
             }
+            if (defSections.isEmpty()) {
+                defSections.addAll(catalanDefSections(langSection))
+            }
 
             var first = true
-            for (defSection in defSections) {
-                val h3 = defSection.selectFirst("h3") ?: continue
-                val titledef = h3.selectFirst("span.titredef") ?: continue
+            for ((sectionIndex, defSection) in defSections.withIndex()) {
+                val h3 = directHeading(defSection, "h3")
+                    ?: defSection.selectFirst("h3") ?: continue
+                val titledef = h3.selectFirst("span.titredef")
 
-                val pos = titledef.text()
-                val ref = titledef.id() ?: continue
+                val pos = titledef?.text()?.takeIf { it.isNotEmpty() } ?: h3.text().trim()
+                val ref = titledef?.id()?.takeIf { it.isNotEmpty() }
+                    ?: h3.id().takeIf { it.isNotEmpty() }
+                    ?: "def-${sectionIndex + 1}"
+                if (titledef == null && pos.isEmpty()) continue
 
                 val newUri = if (first) {
                     uri
@@ -299,9 +320,12 @@ class WiktionaryParser {
             val clone = li.clone()
             // Examples are collected separately below.
             clone.select("ul").forEach { it.remove() }
+            clone.select("dl").forEach { it.remove() }
 
-            // Extract domain from span.term
+            // Extract domain from span.term (French Wiktionary) or the
+            // Catalan ib-content marker, and register from span.emploi.
             val term = li.selectFirst("span.term .texte")
+                ?: li.selectFirst("span.ib-content")?.takeIf { it.text().isNotBlank() }
             // Extract register from span.emploi
             val emploi = li.selectFirst("span.emploi .texte")
 
@@ -309,12 +333,15 @@ class WiktionaryParser {
             if (defText.isEmpty()) return
 
             // Strip the leading "(Mobilier)"/"(En particulier)" marker from the
-            // gloss, since it's carried separately as domain/register.
+            // gloss, since it's carried separately as domain/register. Catalan
+            // marker spans can leave a space before the closing parenthesis.
             if (term != null) {
-                defText = defText.removePrefix("(${term.text().trim()})").trim()
+                val marker = Regex.escape(term.text().trim())
+                defText = defText.replaceFirst(Regex("""^\($marker\s*\)\s*"""), "").trim()
             }
             if (emploi != null) {
-                defText = defText.removePrefix("(${emploi.text().trim()})").trim()
+                val marker = Regex.escape(emploi.text().trim())
+                defText = defText.replaceFirst(Regex("""^\($marker\s*\)\s*"""), "").trim()
             }
 
             val definition = Word.Definition(defText, li)
@@ -335,12 +362,20 @@ class WiktionaryParser {
             gloss.grammar = pos
             gloss.gender = genderOf(genderWord)
 
-            // Extract examples from the nested ul
+            // Extract examples from the nested ul (French Wiktionary) and
+            // dl > dd (Catalan Wiktionary).
             li.selectFirst("ul")?.children()?.forEach { exampleLi ->
                 val exampleText = exampleLi.selectFirst("q")?.text()
                     ?: exampleLi.text()
                 if (exampleText.contains("Exemple d'utilisation manquant")) return@forEach
                 if (exampleText.isNotEmpty()) {
+                    gloss.examples.add(exampleText.trim())
+                }
+            }
+            li.select("dl > dd").forEach { exampleDd ->
+                val exampleText = exampleDd.selectFirst("q")?.text()
+                    ?: exampleDd.text()
+                if (exampleText.isNotBlank()) {
                     gloss.examples.add(exampleText.trim())
                 }
             }
@@ -351,7 +386,15 @@ class WiktionaryParser {
 
         private fun extractGender(defSection: Element): String {
             val ligneDeForme = defSection.selectFirst("span.ligne-de-forme")
-            return ligneDeForme?.text() ?: ""
+            if (ligneDeForme != null) return ligneDeForme.text()
+            // Catalan: the headword paragraph carries a span.gender whose
+            // abbr titles spell out "femení"/"masculí" (the visible text is
+            // the abbreviation "f."/"m.").
+            val gender = defSection.selectFirst("p span.gender") ?: return ""
+            val titles = gender.select("abbr[title]")
+                .map { it.attr("title").trim() }
+                .filter { it.isNotEmpty() }
+            return if (titles.isNotEmpty()) titles.joinToString(", ") else gender.text()
         }
 
         private fun extractPronunciationText(section: Element): String {
@@ -372,42 +415,125 @@ class WiktionaryParser {
             return content.toString().trim()
         }
 
-        private fun extractAudio(section: Element, baseUrl: String): ArrayList<String> {
+        private fun extractAudio(section: Element, baseUrl: String): ArrayList<String> =
+            collectAudio(section, baseUrl)
+
+        private fun collectAudio(root: Element, baseUrl: String): ArrayList<String> {
             val audio = ArrayList<String>()
-            section.select("audio source").forEach { source ->
-                val src = source.attr("src")
-                if (src.isEmpty()) return@forEach
+            fun add(rawSrc: String) {
+                val src = rawSrc.trim()
+                if (src.isEmpty()) return
                 // Keep only the playable mp3 transcodes, drop ogg/wav originals
-                if (!src.contains(".mp3")) return@forEach
-                val url = if (src.startsWith("http")) src
-                else if (src.startsWith("//")) "https:$src"
-                else baseUrl.trimEnd('/') + src
+                if (!src.contains(".mp3", ignoreCase = true)) return
+                val url = when {
+                    src.startsWith("http") -> src
+                    src.startsWith("//") -> "https:$src"
+                    src.startsWith("/") -> baseUrl.trimEnd('/') + src
+                    else -> baseUrl.trimEnd('/') + "/" + src
+                }
                 if (url !in audio) audio.add(url)
             }
+            root.select("audio source").forEach { add(it.attr("src")) }
+            // Catalan Phonos buttons render an anchor whose href is the
+            // transcoded mp3 (protocol-relative upload.wikimedia.org URL).
+            root.select("span.ext-phonos a[href]").forEach { add(it.attr("href")) }
             return audio
+        }
+
+        private fun extractIpa(root: Element): String {
+            val seen = LinkedHashSet<String>()
+            root.select("span.IPA").forEach {
+                val text = it.text().trim()
+                if (text.isNotEmpty()) seen.add(text)
+            }
+            if (seen.isEmpty()) {
+                root.select("span.API").forEach {
+                    val text = it.text().trim()
+                    if (text.isNotEmpty()) seen.add(text)
+                }
+            }
+            return seen.joinToString(" ")
+        }
+
+        private fun extractLabelledEtymology(langSection: Element): String {
+            for (li in langSection.select("li")) {
+                val label = metadataLabel(li) ?: continue
+                if (!label.text().trim().equals("Etimologia", ignoreCase = true)) continue
+                val clone = li.clone()
+                metadataLabel(clone)?.remove()
+                return clone.text().trim().removePrefix(":").trim()
+                    .replace("\u200e", "")
+                    .replace(Regex("""\s+([.,;:!?])"""), "$1")
+            }
+            return ""
+        }
+
+        private fun metadataLabel(li: Element): Element? {
+            for (child in li.children()) {
+                val isBold = child.tagName() == "b" || child.tagName() == "strong" ||
+                    (child.tagName() == "span" && child.attr("style").contains("font-weight"))
+                if (isBold) return child
+            }
+            return null
+        }
+
+        private fun directHeading(section: Element, tag: String): Element? {
+            for (child in section.children()) {
+                if (child.tagName() == tag) return child
+                if (child.hasClass("mw-heading")) {
+                    child.children().firstOrNull { it.tagName() == tag }?.let { return it }
+                }
+            }
+            return null
+        }
+
+        private fun catalanDefSections(langSection: Element): List<Element> {
+            return langSection.select("section").filter { sec ->
+                val h3 = directHeading(sec, "h3") ?: return@filter false
+                h3.text().trim().isNotEmpty() &&
+                    (sec.selectFirst("p strong.headword") != null ||
+                        sec.selectFirst("p strong") != null ||
+                        sec.selectFirst("p b") != null) &&
+                    sec.selectFirst("ol") != null
+            }
+        }
+
+        private fun isLanguageHeading(section: Element, shortName: String): Boolean {
+            val heading = directHeading(section, "h2") ?: return false
+            val expected = when (shortName) {
+                "ca" -> "català"
+                "fr" -> "français"
+                else -> return false
+            }
+            return heading.text().trim().equals(expected, ignoreCase = true)
         }
 
         private fun posToEnum(pos: String): Pos {
             val lower = pos.lowercase()
             return when {
-                lower.contains("nom commun") || lower.contains("nom propre") -> Pos.NOUN
-                lower.contains("verbe") -> Pos.VERB
-                lower.contains("adjectif") || lower.contains("adjectif") -> Pos.ADJECTIVE
-                lower.contains("adverbe") -> Pos.ADVERB
-                lower.contains("préposition") -> Pos.PREPOSITION
-                lower.contains("conjonction") -> Pos.CONJUNCTION
                 lower.contains("pronom") -> Pos.PRONOUN
-                lower.contains("interjection") -> Pos.INTERJECTION
+                lower.contains("nom commun") || lower.contains("nom propre") ||
+                    lower == "nom" || lower.startsWith("nom ") -> Pos.NOUN
+                lower.contains("verbe") || lower.contains("verb") ||
+                    lower.contains("forma de verb") -> Pos.VERB
+                lower.contains("adjectif") || lower.contains("adjectiu") -> Pos.ADJECTIVE
+                lower.contains("adverbe") || lower.contains("adverbi") -> Pos.ADVERB
+                lower.contains("préposition") || lower.contains("preposició") -> Pos.PREPOSITION
+                lower.contains("conjonction") || lower.contains("conjunció") -> Pos.CONJUNCTION
+                lower.contains("interjection") || lower.contains("interjecció") -> Pos.INTERJECTION
                 else -> Pos.UNKNOWN
             }
         }
 
         private fun genderOf(genderText: String): String {
             val lower = genderText.lowercase()
+            val feminine = lower.contains("féminin") || lower.contains("femení") ||
+                lower.contains("femeni")
+            val masculine = lower.contains("masculin") || lower.contains("masculí") ||
+                lower.contains("masculi")
             return when {
-                lower.contains("féminin") && !lower.contains("masculin") -> Genders.FEMININE
-                lower.contains("masculin") && !lower.contains("féminin") -> Genders.MASCULINE
-                lower.contains("masculin") && lower.contains("féminin") -> ""
+                feminine && !masculine -> Genders.FEMININE
+                masculine && !feminine -> Genders.MASCULINE
                 else -> ""
             }
         }

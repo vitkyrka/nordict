@@ -90,6 +90,83 @@ class WiktionaryParserTest {
     }
 
     @Test
+    fun testParseCatalanTaula() {
+        val page = Goldens.fixtureText("../testdata/wca/taula.html")
+        val uri = httpUrl("https://ca.m.wiktionary.org/wiki/taula")
+        val words = WiktionaryParser.parse(page, uri, "WCA", "ca")
+
+        // Two Catalan entries on the page: Nom and Verb.
+        assertThat(words).hasSize(2)
+        val word = words[0]
+
+        assertThat(word.mTitle).isEqualTo("taula")
+        assertThat(word.rawHeadword).isEqualTo("taula")
+        assertThat(word.pronunciation).isEqualTo("/ˈtaw.ɫə/ /ˈtaw.ɫa/")
+        assertThat(word.etymology).startsWith("Del llatí")
+        assertThat(word.etymology).endsWith("segle XIII.")
+        assertThat(word.audio).containsExactly(
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/18/" +
+                "LL-Q7026_%28cat%29-Unjoanqualsevol-taula.wav/" +
+                "LL-Q7026_%28cat%29-Unjoanqualsevol-taula.wav.mp3"
+        )
+        assertThat(word.gender).isEqualTo(Genders.FEMININE)
+        assertThat(word.pos).isEqualTo(Pos.NOUN)
+
+        assertThat(word.definitions).hasSize(7)
+        assertThat(word.definitions[0].pos).isEqualTo("Nom")
+        assertThat(word.definitions[0].grammar).isEqualTo("Nom")
+        assertThat(word.definitions[0].glosses[0].gender).isEqualTo(Genders.FEMININE)
+        assertThat(word.definitions[0].glosses[0].definition)
+            .isEqualTo("Moble amb una superfície i potes per recolzar o deixar coses.")
+        assertThat(word.definitions[2].glosses[0].examples)
+            .containsExactly("taula de multiplicar, taula periòdica")
+        assertThat(word.definitions[3].glosses[0].examples)
+            .containsExactly("taula de planxar.")
+
+        // The Catalan ib-content topic marker is carried as domain and
+        // stripped from the gloss.
+        val computing = word.definitions[4]
+        assertThat(computing.domain).isEqualTo("informàtica")
+        assertThat(computing.glosses[0].definition).startsWith("Cadascuna de les")
+        assertThat(computing.glosses[0].definition).doesNotContain("(informàtica")
+
+        assertThat(word.xrefs).containsExactly("Nom")
+        assertThat(word.uri.toString()).doesNotContain("__ref")
+
+        val verb = words[1]
+        assertThat(verb.pos).isEqualTo(Pos.VERB)
+        assertThat(verb.xrefs).containsExactly("Verb")
+        assertThat(verb.uri.toString())
+            .isEqualTo("https://ca.m.wiktionary.org/wiki/taula?__ref=Verb")
+        assertThat(verb.definitions).hasSize(2)
+        assertThat(verb.definitions[0].glosses[0].definition)
+            .contains("Tercera persona del singular")
+        assertThat(verb.audio).isEqualTo(word.audio)
+
+        for (w in words) {
+            assertThat(w.mHomonymEntries).hasSize(2)
+            assertThat(w.mHomonymEntries.map { it.ref }).containsExactly("Nom", "Verb").inOrder()
+        }
+
+        assertGolden(words, "../testdata/wca/taula.json")
+    }
+
+    @Test
+    fun testParseCatalanSearch() {
+        val body = Goldens.fixtureText("../testdata/wca-search.json")
+
+        val results = WiktionaryParser.parseSearch(body, "ca") { id, title ->
+            httpUrl("https://ca.m.wiktionary.org/?curid=$id")
+        }
+
+        assertThat(results).hasSize(10)
+        assertThat(results[0].mTitle).isEqualTo("taula")
+        assertThat(results[0].uri.toString())
+            .isEqualTo("https://ca.m.wiktionary.org/?curid=5029")
+        assertThat(results[2].mTitle).isEqualTo("tauladora")
+    }
+
+    @Test
     fun testParseSearch() {
         val body = Goldens.fixtureText("../testdata/wfr-search.json")
 

@@ -69,6 +69,11 @@ class MultiDictAllDictionariesTest {
         val wfr = FrWiktionary(client, server.url("/").toString())
         assertThat(MultiDict.canCombine(listOf(rob, wfr))).isTrue()
 
+        // ca: GDLC + Catalan Wiktionary (same lang ca).
+        val gdlc = GdlcDictionary(client, server.url("/").toString())
+        val wca = CaWiktionary(client, server.url("/").toString())
+        assertThat(MultiDict.canCombine(listOf(gdlc, wca))).isTrue()
+
         // se: SO + SDO share one language too.
         val so = SoDictionary(client, server.url("/").toString())
         val sdo = SdoDictionary(client, server.url("/"), server.url("/"))

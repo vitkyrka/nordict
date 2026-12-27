@@ -183,6 +183,21 @@ class ReplSessionTest {
     }
 
     @Test
+    fun catalanWiktionaryRegisteredInAgentDriver() {
+        val r = runScript(
+            driver(),
+            """{"op":"setDict","tag":"wca"}""",
+            """{"op":"state"}"""
+        )
+
+        ok(r[0])
+        assertThat(r[0].state?.dict).isEqualTo("WCA")
+        assertThat(r[0].state?.lang).isEqualTo("ca")
+        ok(r[1])
+        assertThat(r[1].state?.dict).isEqualTo("WCA")
+    }
+
+    @Test
     fun setLangPicksFirstDictOfLanguage() {
         val r = runScript(
             driver(),

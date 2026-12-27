@@ -48,6 +48,8 @@ It builds upon ideas previously implemented in
 
 - [Diccionari català-anglès](https://www.diccionari.cat/) (CA-EN).
 
+- [Viccionari](https://ca.wiktionary.org/) (WCA).
+
 ### Portuguese
 
 - [Linguee (Portuguese<->English)](https://www.linguee.pt/) (LINGPT).
@@ -81,7 +83,7 @@ It builds upon ideas previously implemented in
   * The pronunciation audio is also included and works offline and plays
     automatically in the back of the flashcard.
 
-* **Phonetic transcription (DDO, SDO, SO, WFR, ROB, INFOPEDIA, diccionari.cat).**
+* **Phonetic transcription (DDO, SDO, SO, WFR, WCA, ROB, INFOPEDIA, diccionari.cat).**
   The official DDO website includes a phonetic transcription for each word in
   a [simplified version of the
   IPA](https://ordnet.dk/ddo/artiklernes-opbygning/udtale), but this is omitted
@@ -119,7 +121,7 @@ It builds upon ideas previously implemented in
   neuter and common gender nouns, in order to aid in applying [the techniques
   described by Olle Kjellin](https://bit.ly/EN-ETT-in-Swedish).
 
-* **Pronunciation auto-play (DDO, SO, WFR, ROB, COLSPAN, COLFREN, LINGPT,
+* **Pronunciation auto-play (DDO, SO, WFR, WCA, ROB, COLSPAN, COLFREN, LINGPT,
   INFOPEDIA).**  The recorded pronunciations can be configured to automatically
   play when the entry is opened.
 
