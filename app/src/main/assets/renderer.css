@@ -193,6 +193,17 @@ div.pronunciation.page-pronunciation {
     margin: 0.25em 0 0.45em;
 }
 
+/* IPA-style slashes around the page banner (the stored CA-EN text is bare,
+ * e.g. "táwlə"). Scoped to the page banner so card backs keep their plain
+ * pronunciation line. */
+div.pronunciation.page-pronunciation::before {
+    content: "/";
+}
+
+div.pronunciation.page-pronunciation::after {
+    content: "/";
+}
+
 /* Synonyms */
 
 div.synonyms {
