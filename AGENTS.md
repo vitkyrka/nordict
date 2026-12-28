@@ -782,10 +782,16 @@ directly off the first `<section>`.
 
 Catalan Wiktionary uses plain MediaWiki sections (`Català` h2, `Nom`/`Verb`
 h3) rather than the French `titredef` markers: the language section is found
-by its heading, pronunciation comes from `span.IPA` plus the Phonos button's
+by its heading, pronunciation comes from the `ca-pron` metadata entries
+(`Pronúncia` list items + regional IPA tables) plus the Phonos button's
 `span.ext-phonos a[href]` mp3 transcodes, etymology from the bold `Etimologia`
 metadata item, and definitions are `ol > li` with `span.ib-content` domain
-markers and `dl > dd` examples. `__ref` uses the h3 id.
+markers and `dl > dd` examples. `__ref` uses the h3 id. Pronunciation keeps
+only central Catalan (falling back to oriental, then an unqualified common
+pronunciation), and each entry's `(label)` (POS or lemma, e.g. `(adjectiu,
+adverbi)` or `(vendre)`/`(venir)`) is matched to the definition section by
+heading/POS or word in the section; unmatched labels are shown alongside their
+pronunciation. Audio follows the matched pronunciation entry.
 
 Tests: `WiktionaryParserTest` + `WiktionaryIntegrationTest` (both `:core`,
 plain JUnit goldens + MockWebServer — search endpoint must NOT be the mobile

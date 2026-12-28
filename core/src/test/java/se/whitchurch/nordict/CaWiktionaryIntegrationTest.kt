@@ -61,7 +61,7 @@ class CaWiktionaryIntegrationTest {
         assertThat(word?.definitions).hasSize(7)
         assertThat(word?.definitions?.get(0)?.glosses?.get(0)?.definition)
             .isEqualTo("Moble amb una superfície i potes per recolzar o deixar coses.")
-        assertThat(word?.pronunciation).isEqualTo("/ˈtaw.ɫə/ /ˈtaw.ɫa/")
+        assertThat(word?.pronunciation).isEqualTo("/ˈtaw.ɫə/")
         assertThat(word?.audio).isNotEmpty()
         assertThat(word?.audio?.get(0)).contains("upload.wikimedia.org")
         assertThat(word?.audio?.get(0)).endsWith(".mp3")

@@ -101,7 +101,7 @@ class WiktionaryParserTest {
 
         assertThat(word.mTitle).isEqualTo("taula")
         assertThat(word.rawHeadword).isEqualTo("taula")
-        assertThat(word.pronunciation).isEqualTo("/ˈtaw.ɫə/ /ˈtaw.ɫa/")
+        assertThat(word.pronunciation).isEqualTo("/ˈtaw.ɫə/")
         assertThat(word.etymology).startsWith("Del llatí")
         assertThat(word.etymology).endsWith("segle XIII.")
         assertThat(word.audio).containsExactly(
@@ -149,6 +149,134 @@ class WiktionaryParserTest {
         }
 
         assertGolden(words, "../testdata/wca/taula.json")
+    }
+
+
+    private fun catalanTestPage(word: String, metadata: String, defs: String): String = """
+        <html><body>
+        <h1 id="section_0">$word</h1>
+        <div id="bodyContent"><div class="mw-parser-output">
+        <section>
+        <div class="mw-heading"><h2 id="Català">Català</h2></div>
+        <dl><dd>$metadata</dd></dl>
+        $defs
+        </section>
+        </div></div>
+        </body></html>
+    """.trimIndent()
+
+    private fun catalanTestDef(
+        heading: String,
+        headwordHtml: String,
+        definitions: List<String>
+    ): String = """
+        <section>
+        <h3 id="$heading">$heading</h3>
+        <p><strong class="Latn headword">$headwordHtml</strong></p>
+        <ol>${definitions.joinToString("") { "<li>$it</li>" }}</ol>
+        </section>
+    """.trimIndent()
+
+    private fun parseCatalanTestPage(
+        word: String,
+        metadata: String,
+        defs: String
+    ): List<Word> {
+        val page = catalanTestPage(word, metadata, defs)
+        val uri = httpUrl("https://ca.m.wiktionary.org/wiki/$word")
+        return WiktionaryParser.parse(page, uri, "WCA", "ca")
+    }
+
+    @Test
+    fun testParseCatalanPronunciationsMatchedByLemma() {
+        val metadata = """
+            <ul><li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (vendre)</li></ul>
+            <dl><dd><table><tbody>
+            <tr><td>Oriental:</td><td>central <span class="IPA">/ˈbɛ.nən/</span></td></tr>
+            <tr><td></td><td>balear <span class="IPA">/ˈvə.nən/</span></td></tr>
+            <tr><td>Occidental:</td><td><span class="IPA">/ˈbe.nen/</span></td></tr>
+            </tbody></table></dd></dl>
+            <ul><li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (venir)</li></ul>
+            <dl><dd><table><tbody>
+            <tr><td>Oriental:</td><td>central <span class="IPA">/ˈbe.nən/</span></td></tr>
+            <tr><td>Occidental:</td><td><span class="IPA">/ˈbe.nen/</span></td></tr>
+            </tbody></table></dd></dl>
+        """.trimIndent()
+        val defs = catalanTestDef(
+            "Verb", "venen ( infinitiu <b>vendre</b> )",
+            listOf("Tercera persona del plural del present d'indicatiu de vendre.")
+        ) + catalanTestDef(
+            "Verb", "venen ( infinitiu <b>venir</b> )",
+            listOf("Tercera persona del plural del present d'indicatiu de venir.")
+        )
+
+        val words = parseCatalanTestPage("venen", metadata, defs)
+
+        assertThat(words).hasSize(2)
+        assertThat(words[0].pronunciation).isEqualTo("/ˈbɛ.nən/")
+        assertThat(words[1].pronunciation).isEqualTo("/ˈbe.nən/")
+    }
+
+    @Test
+    fun testParseCatalanPronunciationsMatchedByPos() {
+        val metadata = """
+            <ul><li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (adjectiu)</li></ul>
+            <dl><dd><table><tbody>
+            <tr><td>Oriental:</td><td>central <span class="IPA">/ˈsɛk/</span></td></tr>
+            <tr><td>Occidental:</td><td><span class="IPA">/ˈsek/</span></td></tr>
+            </tbody></table></dd></dl>
+            <ul>
+            <li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (nom) <span class="IPA">/ˈsek/</span></li>
+            <li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (verb) <span class="IPA">/ˈsɛk/</span></li>
+            </ul>
+        """.trimIndent()
+        val defs = catalanTestDef("Adjectiu", "sec m.", listOf("Sense humitat.")) +
+            catalanTestDef("Nom", "sec m.", listOf("Senyal deixat per un doblec.")) +
+            catalanTestDef("Verb", "sec", listOf("Primera persona del singular de seure."))
+
+        val words = parseCatalanTestPage("sec", metadata, defs)
+
+        assertThat(words.map { it.pronunciation })
+            .containsExactly("/ˈsɛk/", "/ˈsek/", "/ˈsɛk/").inOrder()
+    }
+
+    @Test
+    fun testParseCatalanMultiplePosLabelsSharePronunciation() {
+        val metadata = """
+            <ul><li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (adjectiu, adverbi)</li></ul>
+            <dl><dd><table><tbody>
+            <tr><td>Oriental:</td><td>central <span class="IPA">/ˈnɛt/</span></td></tr>
+            <tr><td>Occidental:</td><td><span class="IPA">/ˈnet/</span></td></tr>
+            </tbody></table></dd></dl>
+            <ul>
+            <li><span style="font-weight: bold;">Pronúncia</span><sup><a>(i)</a></sup>: (nom) <span class="IPA">/ˈnet/</span></li>
+            </ul>
+        """.trimIndent()
+        val defs = catalanTestDef("Adjectiu", "net m.", listOf("Sense brutícia.")) +
+            catalanTestDef("Adverbi", "net", listOf("Netament.")) +
+            catalanTestDef("Nom", "net m.", listOf("Fill del fill."))
+
+        val words = parseCatalanTestPage("net", metadata, defs)
+
+        assertThat(words.map { it.pronunciation })
+            .containsExactly("/ˈnɛt/", "/ˈnɛt/", "/ˈnet/").inOrder()
+    }
+
+    @Test
+    fun testParseCatalanPronunciationsFallbackIncludesLabels() {
+        val metadata = """
+            <ul>
+            <li><span style="font-weight: bold;">Pronúncia</span>: (adjectiu) <span class="IPA">/ˈa/</span></li>
+            <li><span style="font-weight: bold;">Pronúncia</span>: (nom) <span class="IPA">/ˈb/</span></li>
+            </ul>
+        """.trimIndent()
+        val defs = catalanTestDef("Verb", "foo", listOf("Fer alguna cosa."))
+
+        val words = parseCatalanTestPage("foo", metadata, defs)
+
+        assertThat(words).hasSize(1)
+        assertThat(words[0].pronunciation)
+            .isEqualTo("adjectiu: /ˈa/; nom: /ˈb/")
     }
 
     @Test

@@ -126,10 +126,15 @@ class WiktionaryParser {
             // The Catalan Wiktionary layout keeps pronunciation (Phonos/IPA)
             // and etymology in a metadata <dl> at the top of the language
             // section rather than in dedicated h3 sub-sections.
-            if (pronunciationText.isEmpty()) {
+            val catalanPronunciations = if (shortName == "ca") {
+                extractCatalanPronunciations(langSection, finalBaseUrl)
+            } else {
+                emptyList()
+            }
+            if (pronunciationText.isEmpty() && catalanPronunciations.isEmpty()) {
                 pronunciationText = extractIpa(langSection)
             }
-            if (pronunciationAudio.isEmpty()) {
+            if (pronunciationAudio.isEmpty() && catalanPronunciations.isEmpty()) {
                 pronunciationAudio = collectAudio(langSection, finalBaseUrl)
             }
             if (etymologyText.isEmpty()) {
@@ -173,10 +178,14 @@ class WiktionaryParser {
                     xrefs = arrayListOf(ref)
                 )
 
+                val pronunciation = catalanPronunciationForSection(
+                    catalanPronunciations, pos, defSection.text()
+                )
+
                 headword.images.addAll(images)
                 headword.pos = posToEnum(pos)
                 headword.rawHeadword = word
-                headword.pronunciation = pronunciationText
+                headword.pronunciation = pronunciation?.text ?: pronunciationText
                 headword.etymology = etymologyText
 
                 // Extract gender from the lemma paragraph
@@ -184,7 +193,7 @@ class WiktionaryParser {
                 headword.gender = genderOf(genderWord)
 
                 // Audio
-                headword.audio.addAll(pronunciationAudio)
+                headword.audio.addAll(pronunciation?.audio ?: pronunciationAudio)
 
                 // Parse definitions from the <ol> list. The <ol> position is the
                 // original's displayed numbering (1, 2, 3, …), carried as the
@@ -207,10 +216,13 @@ class WiktionaryParser {
                     tag, word, word, word, uri,
                     xrefs = arrayListOf(ref)
                 )
+                val pronunciation = catalanPronunciationForSection(
+                    catalanPronunciations, "", langSection.text()
+                )
                 headword.images.addAll(images)
-                headword.pronunciation = pronunciationText
+                headword.pronunciation = pronunciation?.text ?: pronunciationText
                 headword.etymology = etymologyText
-                headword.audio.addAll(pronunciationAudio)
+                headword.audio.addAll(pronunciation?.audio ?: pronunciationAudio)
 
                 for ((index, li) in ol.children().withIndex()) {
                     parseDefinition(headword, li, "", "", (index + 1).toString())
@@ -453,6 +465,225 @@ class WiktionaryParser {
                 }
             }
             return seen.joinToString(" ")
+        }
+
+        private data class CatalanPronunciation(
+            val label: String,
+            val selected: String,
+            val audio: List<String>
+        )
+
+        private data class CatalanPronunciationSelection(
+            val text: String,
+            val audio: List<String>
+        )
+
+        /**
+         * Reads the Catalan ca-pron metadata entries. Each entry may be
+         * labelled with the POS/lemma it applies to (e.g. "(vendre)",
+         * "(adjectiu, adverbi)") and lists regional pronunciations. Only
+         * central Catalan is kept, falling back to the generic oriental
+         * pronunciation and then to an unqualified common pronunciation.
+         */
+        private fun extractCatalanPronunciations(
+            langSection: Element,
+            baseUrl: String
+        ): List<CatalanPronunciation> {
+            val result = ArrayList<CatalanPronunciation>()
+            for (li in langSection.select("li")) {
+                if (!isPronunciaLabel(li)) continue
+                val context = catalanPronunciationContext(li) ?: continue
+                val regions = LinkedHashMap<String, MutableSet<String>>()
+                collectPronunciationRegions(context, "", regions)
+                val selected = when {
+                    !regions["central"].isNullOrEmpty() ->
+                        regions["central"]!!.joinToString(" ")
+                    !regions["oriental"].isNullOrEmpty() ->
+                        regions["oriental"]!!.joinToString(" ")
+                    !regions["common"].isNullOrEmpty() ->
+                        regions["common"]!!.joinToString(" ")
+                    else -> ""
+                }
+                if (selected.isEmpty()) continue
+                result.add(
+                    CatalanPronunciation(
+                        catalanPronunciationLabel(li),
+                        selected,
+                        collectAudio(context, baseUrl)
+                    )
+                )
+            }
+            return result
+        }
+
+        private fun isPronunciaLabel(li: Element): Boolean {
+            val label = metadataLabel(li)?.text()?.trim() ?: return false
+            return label.startsWith("Pronúncia", ignoreCase = true)
+        }
+
+        private fun catalanPronunciationContext(li: Element): Element? {
+            if (hasIpa(li)) return li
+            var node: Element? = li
+            repeat(3) {
+                var sibling = node?.nextElementSibling()
+                while (sibling != null) {
+                    if (hasIpa(sibling)) return sibling
+                    if (isPronunciaLabel(sibling) ||
+                        sibling.select("li").any { isPronunciaLabel(it) }) {
+                        return null
+                    }
+                    sibling = sibling.nextElementSibling()
+                }
+                node = node?.parent() ?: return null
+            }
+            return null
+        }
+
+        private fun hasIpa(element: Element): Boolean =
+            element.selectFirst("span.IPA") != null ||
+                element.selectFirst("span.API") != null
+
+        private fun catalanPronunciationLabel(li: Element): String {
+            val clone = li.clone()
+            clone.select("sup").remove()
+            metadataLabel(clone)?.remove()
+            val text = clone.text()
+                .replace('\u00a0', ' ')
+                .trim()
+                .trimStart(':', ' ', '·', '-', '\u200e', '\u200f')
+            val match = Regex("""^\(([^)]*)\)""").find(text) ?: return ""
+            return match.groupValues[1].trim()
+        }
+
+        private fun collectPronunciationRegions(
+            root: Element,
+            initialRegion: String,
+            out: MutableMap<String, MutableSet<String>>
+        ) {
+            var region = initialRegion
+            fun visit(node: org.jsoup.nodes.Node) {
+                if (node is org.jsoup.nodes.TextNode) {
+                    region = updateCatalanRegion(region, node.text())
+                    return
+                }
+                if (node !is Element) return
+                when (node.tagName()) {
+                    "script", "style", "link", "meta" -> return
+                    "span" -> if (node.hasClass("IPA") || node.hasClass("API")) {
+                        val text = node.text().trim()
+                        if (text.isNotEmpty()) {
+                            out.getOrPut(region.ifEmpty { "common" }) { LinkedHashSet() }
+                                .add(text)
+                        }
+                        return
+                    }
+                }
+                for (child in node.childNodes()) visit(child)
+            }
+            visit(root)
+        }
+
+        private fun updateCatalanRegion(current: String, text: String): String {
+            if (text.isBlank()) return current
+            val lower = text.lowercase()
+            return when {
+                lower.contains("central") -> "central"
+                lower.contains("balear") -> "balear"
+                lower.contains("nord-occidental") || lower.contains("nord occidental") ->
+                    "occidental"
+                lower.contains("valencià") || lower.contains("valencia") -> "occidental"
+                lower.contains("occidental") -> "occidental"
+                lower.contains("oriental") -> "oriental"
+                else -> current
+            }
+        }
+
+        private fun catalanPronunciationForSection(
+            entries: List<CatalanPronunciation>,
+            heading: String,
+            sectionText: String
+        ): CatalanPronunciationSelection? {
+            if (entries.isEmpty()) return null
+
+            if (entries.all { it.label.isBlank() }) {
+                return selectionFrom(entries)
+            }
+
+            val normalizedHeading = normalizePronunciationMatch(heading)
+            fun labelParts(label: String): List<String> =
+                label.split(',', ';', '/', '|', '·')
+                    .map { normalizePronunciationMatch(it) }
+                    .filter { it.isNotEmpty() }
+
+            val headingMatches = if (normalizedHeading.isEmpty()) {
+                emptyList()
+            } else {
+                entries.filter { entry ->
+                    labelParts(entry.label).any { it == normalizedHeading }
+                }
+            }
+            val matching = if (headingMatches.isNotEmpty()) {
+                headingMatches
+            } else {
+                entries.filter { entry ->
+                    labelParts(entry.label).any { part ->
+                        part.length >= 2 && containsWord(sectionText, part)
+                    }
+                }
+            }
+
+            if (matching.isNotEmpty()) {
+                return selectionFrom(matching)
+            }
+
+            // No simple match: show each labelled pronunciation so the
+            // user can still tell which entry owns which pronunciation.
+            val details = entries.filter { it.selected.isNotEmpty() }.map { entry ->
+                if (entry.label.isNotBlank()) "${entry.label}: ${entry.selected}"
+                else entry.selected
+            }
+            return CatalanPronunciationSelection(
+                details.joinToString("; "),
+                entries.flatMap { it.audio }.distinct()
+            )
+        }
+
+        private fun selectionFrom(
+            entries: List<CatalanPronunciation>
+        ): CatalanPronunciationSelection {
+            val selected = entries.map { it.selected }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val text = if (selected.size > 1 && entries.map { it.label }.distinct().size > 1) {
+                entries.filter { it.selected.isNotEmpty() }.joinToString("; ") { entry ->
+                    if (entry.label.isNotBlank()) "${entry.label}: ${entry.selected}"
+                    else entry.selected
+                }
+            } else {
+                selected.joinToString(" ")
+            }
+            return CatalanPronunciationSelection(
+                text,
+                entries.flatMap { it.audio }.distinct()
+            )
+        }
+
+        private fun normalizePronunciationMatch(text: String): String {
+            val decomposed = java.text.Normalizer.normalize(
+                text.trim().lowercase(),
+                java.text.Normalizer.Form.NFD
+            )
+            return decomposed.replace(Regex("""\p{M}+"""), "")
+        }
+
+        private fun containsWord(haystack: String, needle: String): Boolean {
+            val normalizedNeedle = normalizePronunciationMatch(needle)
+            if (normalizedNeedle.isEmpty()) return false
+            val normalizedHaystack = normalizePronunciationMatch(haystack)
+            val pattern = Regex(
+                "(?<!\\p{L})" + Regex.escape(normalizedNeedle) + "(?!\\p{L})"
+            )
+            return pattern.containsMatchIn(normalizedHaystack)
         }
 
         private fun extractLabelledEtymology(langSection: Element): String {
