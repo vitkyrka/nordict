@@ -698,6 +698,42 @@ test('combined Catalan homographs suppress the top banner when pronunciations di
     ]);
 });
 
+test('single CA-EN entry keeps its top IPA even when another dictionary differs', () => {
+    // "manar": CA-EN has one entry (/məná/) while WCA carries its own
+    // differently formatted IPA (/məˈna/); the CA-EN banner must still show
+    // and only the CA-EN entry's inline copy is suppressed.
+    const entry = (ref, dictionary, pron) => ({
+        mTitle: 'manar',
+        ref,
+        dictionary,
+        pronunciation: pron,
+        definitions: [cardDef('donar ordres', 'verb')],
+        idioms: []
+    });
+    renderWord({
+        mTitle: 'manar',
+        dict: 'GDLC',
+        dictionary: 'GDLC',
+        pronunciation: '',
+        definitions: [],
+        idioms: [],
+        mHomonymEntries: [
+            entry('GDLC::1', 'GDLC', ''),
+            entry('DIDAC::1', 'DIDAC', ''),
+            entry('CA-ES::1', 'CA-ES', ''),
+            entry('CA-EN::1', 'CA-EN', 'məná'),
+            entry('WCA::1', 'WCA', '/məˈna/')
+        ]
+    });
+
+    const first = $('#content').children().first();
+    expect(first.hasClass('page-pronunciation')).toBe(true);
+    expect(first.text()).toBe('məná');
+    // CA-EN's inline line is suppressed; WCA's distinct inline form remains.
+    expect($('.homonym-entry .pronunciation').length).toBe(1);
+    expect($('.homonym-entry .pronunciation').text()).toBe('/məˈna/');
+});
+
 test('combined Catalan homographs keep the top banner when all agree', () => {
     const entry = (ref, dictionary, pron) => ({
         mTitle: 'taula',

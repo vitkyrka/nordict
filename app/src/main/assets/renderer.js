@@ -308,10 +308,12 @@ const isCaEnEntry = (entry) =>
 // the dictionary nav/list. Other dictionaries keep their own header
 // pronunciation in the entry template.
 //
-// On a homonym/combined page the banner only carries a pronunciation all the
-// stacked articles agree on (e.g. "taula"): homographs with separate articles
-// can differ ("sec¹" /sék/ vs "sec²" /sɛ́k/), and then each article keeps its
-// own inline pronunciation instead of a misleading single banner.
+// On a homonym/combined page the banner only carries a CA-EN pronunciation
+// all the CA-EN entries agree on (e.g. "taula", "manar"): homographs with
+// separate CA-EN articles can differ ("sec¹" /sék/ vs "sec²" /sɛ́k/), and then
+// each article keeps its own inline pronunciation instead of a misleading
+// single banner. Other dictionaries' pronunciations (GDLC, WCA's differently
+// formatted IPA) don't participate in the banner decision.
 const pagePronunciation = (word, entries) => {
     const list = entries || [];
     const hasCaEn = word.dict === 'CA-EN' ||
@@ -319,10 +321,14 @@ const pagePronunciation = (word, entries) => {
         list.some(isCaEnEntry);
     if (!hasCaEn) return '';
     if (list.length > 1) {
+        const caEnEntries = list.filter(isCaEnEntry);
+        const candidates = caEnEntries.length > 0 ? caEnEntries : list;
         const distinct = [...new Set(
-            list.map(entry => (entry.pronunciation || '').trim()).filter(Boolean)
+            candidates.map(entry => (entry.pronunciation || '').trim()).filter(Boolean)
         )];
-        return distinct.length === 1 ? distinct[0] : '';
+        if (distinct.length === 1) return distinct[0];
+        if (distinct.length > 1) return '';
+        return (word.pronunciation || '').trim();
     }
     const direct = (word.pronunciation || '').trim();
     if (direct) return direct;
