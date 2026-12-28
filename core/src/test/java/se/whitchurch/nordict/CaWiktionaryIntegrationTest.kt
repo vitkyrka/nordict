@@ -27,6 +27,11 @@ class CaWiktionaryIntegrationTest {
     }
 
     @Test
+    fun testSuppressesOnlySourceResultsInCombinedSearches() {
+        assertThat(dictionary.suppressWhenOnlySource).isTrue()
+    }
+
+    @Test
     fun testSearch() {
         val json = Goldens.fixtureText("../testdata/wca-search.json")
         server.enqueue(MockResponse().setBody(json))

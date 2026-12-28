@@ -123,10 +123,11 @@ class DictionaryLookupTest {
 
     @Test
     fun combinedCatalanSelectionSuppressesLoneWcaAutolinkMatches() {
-        fun dict(tag: String, vararg words: String) = object : Dictionary(client) {
+        fun dict(tag: String, suppress: Boolean, vararg words: String) = object : Dictionary(client) {
             override val tag = tag
             override val flagCode = "ca"
             override val lang = "ca"
+            override val suppressWhenOnlySource = suppress
             override fun search(query: String): List<SearchResult> =
                 if (words.any { it.equals(query, ignoreCase = true) })
                     listOf(SearchResult(query, "", server.url("/$tag/$query")))
@@ -134,8 +135,8 @@ class DictionaryLookupTest {
             override fun fullSearch(query: String) = search(query)
             override fun get(uri: okhttp3.HttpUrl): Word? = null
         }
-        val wca = dict("WCA", "taulaven", "taulas", "taula")
-        val gdlc = dict("GDLC", "taula")
+        val wca = dict("WCA", true, "taulaven", "taulas", "taula")
+        val gdlc = dict("GDLC", false, "taula")
 
         // WCA-only conjugated form: no autolink match when GDLC is enabled.
         assertThat(resolveDictionaryLookup("taulaven", listOf(wca, gdlc), wca))

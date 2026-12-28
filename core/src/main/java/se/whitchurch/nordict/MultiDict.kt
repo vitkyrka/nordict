@@ -25,6 +25,16 @@ data class CombSource(val tag: String, val uri: HttpUrl, val summary: String = "
  */
 interface WordLookup {
     val tag: String
+
+    /**
+     * When true, a combined search or exact/autolink lookup drops results that
+     * only this lookup reports while another lookup is enabled. If this lookup
+     * is the only enabled one all its results are kept; entries shared with
+     * another lookup stay (with both sources). WCA sets this because it indexes
+     * every conjugated form, which would otherwise swamp combined results.
+     */
+    val suppressWhenOnlySource: Boolean get() = false
+
     fun search(query: String): List<SearchResult>
     fun get(uri: HttpUrl): Word?
 }
@@ -44,7 +54,6 @@ interface WordLookup {
 object MultiDict {
     private const val REF_SEP = "::"
     private const val WORKERS = 4
-    private const val WCA_TAG = "WCA"
 
     val log: Logger = Logger.getLogger("MultiDict")
 
@@ -106,7 +115,7 @@ object MultiDict {
                 log.severe("combined search interrupted: ${e.message}")
                 "" to emptyList()
             }
-        }, trimmed)
+        }, trimmed, suppressedTags(lookups))
     }
 
     /**
@@ -117,9 +126,15 @@ object MultiDict {
      * combined list reads as one case-folded dictionary rather than per-source
      * selection order. Entries whose title starts with [query] (case-folded)
      * sort before all others, so an exact/prefix match like "frente" is not
-     * buried under "al frente".
+     * buried under "al frente". [suppressedTags] names lookups with
+     * [WordLookup.suppressWhenOnlySource] enabled, whose solo results are
+     * dropped when another dictionary is present.
      */
-    fun mergeSearch(results: List<Pair<String, List<SearchResult>>>, query: String = ""): List<SearchResult> {
+    fun mergeSearch(
+        results: List<Pair<String, List<SearchResult>>>,
+        query: String = "",
+        suppressedTags: Set<String> = emptySet()
+    ): List<SearchResult> {
         val merged = LinkedHashMap<String, MutableReadySearch>()
         for ((tag, list) in results) {
             for (r in list) {
@@ -140,7 +155,7 @@ object MultiDict {
         val enabledTags = results.map { it.first }
         val prefix = query.trim().lowercase()
         return merged.values
-            .filterNot { isLoneWca(it.dicts, enabledTags) }
+            .filterNot { isOnlySourceSuppressed(it.dicts, enabledTags, suppressedTags) }
             .sortedWith(
                 compareBy(
                     { !(prefix.isNotEmpty() && it.title.lowercase().startsWith(prefix)) },
@@ -152,18 +167,24 @@ object MultiDict {
             }
     }
 
+    private fun suppressedTags(lookups: List<WordLookup>): Set<String> =
+        lookups.filter { it.suppressWhenOnlySource }.map { it.tag }.toSet()
+
     /**
-     * WCA (Catalan Wiktionary) indexes every conjugated form, so its results
-     * would swamp a combined Catalan search with entries the other
-     * dictionaries don't know. Drop a result/tag set that only WCA reports
-     * whenever another dictionary is enabled; when WCA is the only enabled
-     * dictionary its full result list is kept. Entries shared with another
-     * dictionary stay (with both sources).
+     * True when every lookup reporting a result opts into solo suppression and
+     * at least one other enabled lookup exists (e.g. WCA-only conjugated forms
+     * in a combined Catalan search). With only those lookups enabled, or when
+     * another dictionary also reports the headword, nothing is suppressed.
      */
-    private fun isLoneWca(tags: Collection<String>, enabledTags: Collection<String>): Boolean =
-        tags.isNotEmpty() &&
-            tags.all { it == WCA_TAG } &&
-            enabledTags.any { it != WCA_TAG }
+    private fun isOnlySourceSuppressed(
+        reportingTags: Collection<String>,
+        enabledTags: Collection<String>,
+        suppressedTags: Set<String>
+    ): Boolean =
+        reportingTags.isNotEmpty() &&
+            suppressedTags.isNotEmpty() &&
+            reportingTags.all { it in suppressedTags } &&
+            enabledTags.any { it !in reportingTags }
 
     /**
      * The ordered set of dictionaries that have a unique exact match for
@@ -215,10 +236,18 @@ object MultiDict {
             }
             if (exact != null) sources.add(CombSource(tag, exact.uri, exact.mSummary))
         }
-        // A conjugated form that only WCA recognizes must not resolve as an
-        // autolink/reader lookup while other Catalan dictionaries are enabled
-        // (the singular fallback can still find the lemma they share).
-        if (isLoneWca(sources.map { it.tag }, lookups.map { it.tag })) return emptyList()
+        // A form recognized only by a solo-suppressed lookup (e.g. a WCA
+        // conjugated form) must not resolve as an autolink/reader lookup while
+        // another dictionary is enabled; the singular fallback can still find
+        // the shared lemma.
+        if (isOnlySourceSuppressed(
+                sources.map { it.tag },
+                lookups.map { it.tag },
+                suppressedTags(lookups)
+            )
+        ) {
+            return emptyList()
+        }
         return sources
     }
 
