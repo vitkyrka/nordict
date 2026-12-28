@@ -235,11 +235,27 @@ class Ordboken private constructor(
         results = mSearchResultCache.get(key)
         if (results == null) {
             results = if (activeDicts.isNotEmpty()) MultiDict.search(activeDicts, trimmed)
-            else currentDictionary.search(trimmed)
+            else SearchGrouping.byHeadword(currentDictionary.tag, currentDictionary.search(trimmed))
             mSearchResultCache.put(key, results)
         }
 
         return results
+    }
+
+    /**
+     * The search-results destination's lookup. A combined selection runs every
+     * active dictionary's full search and merges by headword (with each
+     * dictionary's homograph pages grouped into one entry); a single dictionary
+     * uses its own full search (grouped by headword).
+     */
+    fun fullSearch(query: String): List<SearchResult> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return if (activeDicts.isNotEmpty()) {
+            MultiDict.fullSearch(activeDicts, trimmed)
+        } else {
+            SearchGrouping.byHeadword(currentDictionary.tag, currentDictionary.fullSearch(trimmed))
+        }
     }
 
     /**

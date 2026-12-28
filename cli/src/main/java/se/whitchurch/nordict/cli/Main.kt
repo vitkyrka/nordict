@@ -18,6 +18,7 @@ import se.whitchurch.nordict.InfopediaDictionary
 import se.whitchurch.nordict.InfopediaParser
 import se.whitchurch.nordict.LeRobertParser
 import se.whitchurch.nordict.LingueeParser
+import se.whitchurch.nordict.SearchGrouping
 import se.whitchurch.nordict.SearchResult
 import se.whitchurch.nordict.SdoParser
 import se.whitchurch.nordict.SoParser
@@ -504,7 +505,7 @@ class Main {
             fetch(target)
         }
         return if (search) {
-            val results = dict.searchResults(body)
+            val results = SearchGrouping.byHeadword(dict.tag, dict.searchResults(body))
             if (results.isEmpty()) {
                 System.err.println("no search results from $target (${dict.tag})")
                 return 1

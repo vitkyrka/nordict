@@ -105,10 +105,16 @@ fun resolveDictionaryLookup(
             if (sources.isNotEmpty()) DictionaryLookupResult.Combined(matched, sources)
             else DictionaryLookupResult.NoMatch(query)
         } else {
-            val results = dictionary.search(query)
-            val exact = ExactMatch.resolveWithSearch(query, results) { dictionary.search(it) }
-            if (exact != null) DictionaryLookupResult.Word(exact.uri, exact.mTitle)
-            else DictionaryLookupResult.NoMatch(query)
+            val results = SearchGrouping.byHeadword(dictionary.tag, dictionary.search(query))
+            val exact = ExactMatch.resolveWithSearch(query, results) {
+                SearchGrouping.byHeadword(dictionary.tag, dictionary.search(it))
+            }
+            when {
+                exact == null -> DictionaryLookupResult.NoMatch(query)
+                exact.sources.size > 1 ->
+                    DictionaryLookupResult.Combined(exact.mTitle, exact.sources)
+                else -> DictionaryLookupResult.Word(exact.uri, exact.mTitle)
+            }
         }
     } catch (e: Exception) {
         DictionaryLookupResult.NoMatch(query)

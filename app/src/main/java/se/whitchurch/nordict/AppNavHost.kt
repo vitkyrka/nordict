@@ -357,7 +357,7 @@ fun NordictApp(
                         context = context,
                         ordboken = ordboken,
                         query = query,
-                        onOpenWord = { result -> openWord(result.uri.toAndroidUri(), result.mTitle) },
+                        onOpenWord = { result -> openSources(result) },
                         onOpenHistory = { title, url, sources -> openHistory(title, url, sources) },
                         onFillHistory = { fillQuery ->
                             if (searchBarState.currentValue == SearchBarValue.Collapsed) {

@@ -144,6 +144,10 @@ class WordViewModel(
         get() {
             val word = mWord ?: return "Nordict"
             if (sources.isEmpty()) return "Nordict - ${word.dict}"
+            // A single-dictionary homograph group still belongs to that
+            // dictionary's deck; only a genuinely cross-dictionary page shares
+            // the language deck.
+            if (sources.map { it.tag }.distinct().size <= 1) return "Nordict - ${word.dict}"
             val lang = sources.firstNotNullOfOrNull { ordboken.dictMap[it.tag]?.lang }
             return if (lang != null) "Nordict - ${lang.uppercase()}"
             else "Nordict - ${word.dict}"
@@ -574,7 +578,7 @@ class WordViewModel(
                     SearchResult(
                         mTitle = result.title,
                         uri = result.sources.first().uri,
-                        dicts = result.sources.map { it.tag },
+                        dicts = result.sources.map { it.tag }.distinct(),
                         sources = result.sources
                     )
                 )
@@ -653,7 +657,7 @@ class WordViewModel(
                         SearchResult(
                             mTitle = word.searchHeadword,
                             uri = combined.first().uri,
-                            dicts = combined.map { it.tag },
+                            dicts = combined.map { it.tag }.distinct(),
                             sources = combined
                         )
                     )
@@ -663,7 +667,10 @@ class WordViewModel(
                 // has the word under the new combination: reload in the
                 // selection's actual dictionary.
                 val exact = withContext(Dispatchers.IO) {
-                    val results = ordboken.currentDictionary.search(word.searchHeadword)
+                    val results = SearchGrouping.byHeadword(
+                        ordboken.currentDictionary.tag,
+                        ordboken.currentDictionary.search(word.searchHeadword)
+                    )
                     ExactMatch.resolve(word.searchHeadword, results)
                         ?: SearchResult(word.searchHeadword)
                 }
@@ -671,6 +678,15 @@ class WordViewModel(
                 if (ordboken.selectionSignature != trigger) return@launch
                 if (exact.uri.host == "fake") {
                     onFillSearch?.invoke(exact.mTitle)
+                } else if (exact.sources.size > 1) {
+                    onReplaceSources?.invoke(
+                        SearchResult(
+                            mTitle = exact.mTitle,
+                            uri = exact.uri,
+                            dicts = exact.sources.map { it.tag }.distinct(),
+                            sources = exact.sources
+                        )
+                    )
                 } else {
                     onReplaceWord?.invoke(exact.uri.toAndroidUri(), exact.mTitle)
                 }

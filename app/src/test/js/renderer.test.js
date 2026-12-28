@@ -663,6 +663,71 @@ test('combined Catalan page shows CA-EN IPA at the top before the dictionary nav
     expect($('.homonym-entry .pronunciation').length).toBe(0);
 });
 
+test('combined Catalan homographs suppress the top banner when pronunciations disagree', () => {
+    const entry = (title, ref, dictionary, pron) => ({
+        mTitle: title,
+        ref,
+        dictionary,
+        pronunciation: pron,
+        definitions: [cardDef(title, 'masculí')],
+        idioms: []
+    });
+    renderWord({
+        mTitle: 'sec',
+        dict: 'GDLC',
+        dictionary: 'GDLC',
+        pronunciation: 'sék',
+        definitions: [],
+        idioms: [],
+        mHomonymEntries: [
+            entry('sec', 'GDLC::1', 'GDLC', 'sék'),
+            entry('sec', 'GDLC::2', 'GDLC', 'sɛ́k'),
+            entry('sec', 'CA-EN::1', 'CA-EN', 'sék'),
+            entry('sec', 'CA-EN::2', 'CA-EN', 'sɛ́k')
+        ]
+    });
+
+    // No single top banner: each article keeps its own inline pronunciation.
+    expect($('.page-pronunciation').length).toBe(0);
+    expect($('.homonym-entry .pronunciation').length).toBe(4);
+    expect($('#content').children().first().hasClass('homonym-entry')).toBe(true);
+    // The entries still get per-dictionary ordinals in the nav.
+    const labels = $('#hom-1 > .homonym-nav a').map((_, el) => $(el).text()).get();
+    expect(labels).toEqual([
+        'GDLC sec1', 'GDLC sec2', 'CA-EN sec1', 'CA-EN sec2'
+    ]);
+});
+
+test('combined Catalan homographs keep the top banner when all agree', () => {
+    const entry = (ref, dictionary, pron) => ({
+        mTitle: 'taula',
+        ref,
+        dictionary,
+        pronunciation: pron,
+        definitions: [cardDef('table.', 'femení')],
+        idioms: []
+    });
+    renderWord({
+        mTitle: 'taula',
+        dict: 'GDLC',
+        dictionary: 'GDLC',
+        pronunciation: 'táwlə',
+        definitions: [],
+        idioms: [],
+        mHomonymEntries: [
+            entry('GDLC::1', 'GDLC', 'táwlə'),
+            entry('GDLC::2', 'GDLC', 'táwlə'),
+            entry('CA-EN::1', 'CA-EN', 'táwlə'),
+            entry('CA-EN::2', 'CA-EN', '')
+        ]
+    });
+
+    const first = $('#content').children().first();
+    expect(first.hasClass('page-pronunciation')).toBe(true);
+    expect(first.text()).toBe('táwlə');
+    expect($('.pronunciation').length).toBe(1);
+});
+
 test('plain CA-EN page shows its IPA as the top banner without duplication', () => {
     renderWord({
         mTitle: 'taula',

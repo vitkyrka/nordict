@@ -48,7 +48,7 @@ fun SearchScreen(
     var isLoading by remember(query, retries) { mutableStateOf(false) }
     var error by remember(query, retries) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(query, ordboken.currentIndex, retries) {
+    LaunchedEffect(query, ordboken.currentIndex, ordboken.selectionSignature, retries) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             results = emptyList()
@@ -63,7 +63,7 @@ fun SearchScreen(
                 null
             } else {
                 try {
-                    ordboken.currentDictionary.fullSearch(trimmed)
+                    ordboken.fullSearch(trimmed)
                 } catch (e: Exception) {
                     null
                 }

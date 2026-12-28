@@ -39,9 +39,10 @@ class DidacDictionary(client: OkHttpClient, private val baseUrl: String = "https
         // The autocomplete payload carries entry paths ("/didac/cap1") and
         // bare completion words ("rebutjar" from "rebutja"); both resolve
         // against the base site.
-        return DidacParser.parseSearch(body) { path ->
+        val results = DidacParser.parseSearch(body) { path ->
             "$baseUrl$path".toHttpUrlOrNull()!!
         }
+        return SearchGrouping.byHeadword(tag, results)
     }
 
     override fun fullSearch(query: String): List<SearchResult> {
@@ -57,11 +58,12 @@ class DidacDictionary(client: OkHttpClient, private val baseUrl: String = "https
         val page = fetch(pageUri.toString())
         if (page.isEmpty()) return emptyList()
 
-        return DidacParser.parse(page, pageUri, tag).map { word ->
+        val results = DidacParser.parse(page, pageUri, tag).map { word ->
             val summary = word.definitions.firstOrNull()?.glosses?.firstOrNull()?.definition
                 ?: ""
             SearchResult(word.mTitle, summary, word.uri)
         }
+        return SearchGrouping.byHeadword(tag, results)
     }
 
     override fun get(uri: HttpUrl): Word? {

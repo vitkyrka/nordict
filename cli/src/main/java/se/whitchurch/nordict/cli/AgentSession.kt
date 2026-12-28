@@ -12,6 +12,7 @@ import se.whitchurch.nordict.AgentState
 import se.whitchurch.nordict.CombSource
 import se.whitchurch.nordict.ExactMatch
 import se.whitchurch.nordict.MultiDict
+import se.whitchurch.nordict.SearchGrouping
 import se.whitchurch.nordict.SearchResult
 import se.whitchurch.nordict.Word
 import se.whitchurch.nordict.toSearchResultData
@@ -343,10 +344,11 @@ class HeadlessAgentDriver(
         if (selection.size > 1) {
             return MultiDict.search(activeDicts.map { it.asLookup(fetch, fetchBody) }, trimmed)
         }
-        return active.searchResults(
+        val raw = active.searchResults(
             if (active.searchBody != null) fetchBody(active.searchUrl(trimmed), active.searchBody!!.invoke(trimmed))
             else fetch(active.searchUrl(trimmed))
         )
+        return SearchGrouping.byHeadword(active.tag, raw)
     }
 
     private fun snapshot(): AgentState =

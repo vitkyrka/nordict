@@ -35,12 +35,20 @@ class DidacIntegrationTest {
 
         val results = dictionary.search("cap")
 
-        assertThat(results).hasSize(9)
+        // The four "cap" homograph articles collapse into one result carrying
+        // all four article pages; the other headwords stay separate.
+        assertThat(results).hasSize(6)
         assertThat(results[0].mTitle).isEqualTo("cap")
         assertThat(results[0].uri.toString()).contains("/didac/cap1")
-        assertThat(results[4].mTitle).isEqualTo("cap-roig")
-        assertThat(results[4].uri.toString()).contains("/didac/cap-roig")
-        assertThat(results[5].mTitle).isEqualTo("al cap de")
+        assertThat(results[0].sources.map { it.uri.toString() }).containsExactly(
+            server.url("/didac/cap1").toString(),
+            server.url("/didac/cap2").toString(),
+            server.url("/didac/cap3").toString(),
+            server.url("/didac/cap4").toString()
+        ).inOrder()
+        assertThat(results[1].mTitle).isEqualTo("cap-roig")
+        assertThat(results[1].uri.toString()).contains("/didac/cap-roig")
+        assertThat(results[2].mTitle).isEqualTo("al cap de")
 
         val request = server.takeRequest()
         assertThat(request.path).contains("/search_api_autocomplete/didac")
@@ -54,11 +62,12 @@ class DidacIntegrationTest {
 
         val results = dictionary.fullSearch("cap")
 
-        assertThat(results).hasSize(9)
+        assertThat(results).hasSize(6)
         assertThat(results[0].mTitle).isEqualTo("cap")
         assertThat(results[0].uri.toString()).contains("/didac/cap1")
         assertThat(results[0].mSummary).contains("El cap és la part de dalt del cos")
-        assertThat(results[5].mTitle).isEqualTo("al cap de")
+        assertThat(results[0].sources).hasSize(4)
+        assertThat(results[2].mTitle).isEqualTo("al cap de")
 
         val request = server.takeRequest()
         assertThat(request.path).contains("/cerca/didac")

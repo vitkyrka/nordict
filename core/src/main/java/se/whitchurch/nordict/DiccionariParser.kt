@@ -203,25 +203,44 @@ class DiccionariParser {
                 val clone = h1.clone()
                 clone.select("sup.homograph").remove()
                 clone.select(".ptr").remove()
-                val text = normalize(clone.text())
+                // The full-view h1 also wraps a site sidebar widget and can
+                // carry trailing variant/plural copy ("| -a"); the headword
+                // sits in the first non-sidebar <div> (falling back to the
+                // whole heading when the page uses a plain text h1).
+                val heading = clone.children().firstOrNull {
+                    it.tagName() == "div" && !it.hasClass("work-sidebar")
+                } ?: clone
+                val text = normalize(heading.text())
                 if (text.isNotEmpty()) return text
             }
             return ""
         }
 
-        // The article-level accessory field carries the pronunciation on the
-        // bilingual CA-EN pages (`<span class="accessory_heading">Pronúncia:
-        // </span>káp`). Other releases use the accessory field for Homòfon /
-        // Etimologia / Partició sil·làbica markers, never a pronunciation.
+        // The article-level accessory field carries the pronunciation
+        // (`<span class="accessory_heading">Pronúncia: </span>káp`), which
+        // CA-EN surfaces as IPA and GDLC also includes on some entries. The
+        // field can hold several labeled markers (Pronúncia, Homòfon,
+        // Etimologia, ...) in one block, so read only the text following the
+        // Pronúncia heading up to the next heading or line break.
         private fun pronunciationOf(article: Element): String {
             val accessory = article.selectFirst(".field--name-field-accessory") ?: return ""
             val heading = accessory.select(".accessory_heading").firstOrNull {
                 it.text().trim().startsWith("Pronúncia")
             } ?: return ""
-            val parent = heading.parent() ?: return ""
-            val clone = parent.clone()
-            clone.select(".accessory_heading").forEach { it.remove() }
-            return normalize(clone.text())
+            val sb = StringBuilder()
+            var node = heading.nextSibling()
+            while (node != null) {
+                when (node) {
+                    is TextNode -> sb.append(node.text())
+                    is Element -> {
+                        if (node.hasClass("accessory_heading") || node.tagName() == "br") break
+                        if (node.selectFirst(".accessory_heading") != null) break
+                        sb.append(node.text())
+                    }
+                }
+                node = node.nextSibling()
+            }
+            return normalize(sb.toString())
         }
 
         // ---- <ol class="dict"> walker ----
@@ -707,14 +726,20 @@ class DiccionariParser {
 
         private fun cleanTitle(container: Element?): String {
             if (container == null) return ""
+            val clone = container.clone()
+            // CA-ES/CA-EN display titles carry the homograph ordinal in
+            // `<sup class="homograph">1</sup>`; the headword itself is the
+            // searchable/title form (like DIDAC, the homographs group into one
+            // result and get disambiguated on the page).
+            clone.select("sup.homograph").remove()
             for (sel in listOf("orth", "def")) {
-                val el = container.selectFirst(sel)
+                val el = clone.selectFirst(sel)
                 if (el != null) {
                     val t = normalize(el.text())
                     if (t.isNotEmpty()) return t
                 }
             }
-            return normalize(container.text())
+            return normalize(clone.text())
         }
 
         private fun normalize(s: String): String =

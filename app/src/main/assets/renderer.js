@@ -307,12 +307,23 @@ const isCaEnEntry = (entry) =>
 // a CA-EN entry already present in a combined word), shown prominently above
 // the dictionary nav/list. Other dictionaries keep their own header
 // pronunciation in the entry template.
+//
+// On a homonym/combined page the banner only carries a pronunciation all the
+// stacked articles agree on (e.g. "taula"): homographs with separate articles
+// can differ ("sec¹" /sék/ vs "sec²" /sɛ́k/), and then each article keeps its
+// own inline pronunciation instead of a misleading single banner.
 const pagePronunciation = (word, entries) => {
     const list = entries || [];
     const hasCaEn = word.dict === 'CA-EN' ||
         word.dictionary === 'CA-EN' ||
         list.some(isCaEnEntry);
     if (!hasCaEn) return '';
+    if (list.length > 1) {
+        const distinct = [...new Set(
+            list.map(entry => (entry.pronunciation || '').trim()).filter(Boolean)
+        )];
+        return distinct.length === 1 ? distinct[0] : '';
+    }
     const direct = (word.pronunciation || '').trim();
     if (direct) return direct;
     const caEnEntry = list.find(entry =>

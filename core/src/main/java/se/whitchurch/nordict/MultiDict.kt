@@ -88,7 +88,33 @@ object MultiDict {
         val uri: HttpUrl,
         val dicts: MutableList<String>,
         val sources: MutableList<CombSource>
-    )
+    ) {
+        private val seenSources = HashSet<String>()
+
+        fun addSource(source: CombSource) {
+            val key = source.tag + "\u0000" + source.uri
+            if (!seenSources.add(key)) {
+                val existing = sources.indexOfFirst {
+                    it.tag == source.tag && it.uri == source.uri
+                }
+                if (existing >= 0 && sources[existing].summary.isBlank() &&
+                    source.summary.isNotBlank()
+                ) {
+                    sources[existing] = sources[existing].copy(summary = source.summary)
+                }
+                return
+            }
+            sources.add(source)
+        }
+    }
+
+    /**
+     * The per-dictionary page sources a result contributes: an already-grouped
+     * result's own sources (e.g. a diccionari.cat homograph group carrying all
+     * of its article pages), else the result's single page under [tag].
+     */
+    private fun sourcesOf(tag: String, result: SearchResult): List<CombSource> =
+        result.sources.ifEmpty { listOf(CombSource(tag, result.uri, result.mSummary)) }
 
     /**
      * Searches [lookups] in parallel and merges the results by headword,
@@ -120,6 +146,34 @@ object MultiDict {
     }
 
     /**
+     * Runs every dictionary's full search (the search-results screen's page
+     * fetch) in parallel and merges the results by headword, like [search].
+     * Needed so a combined Catalan selection's results list groups each
+     * dictionary's homographs and remembers every article page to open.
+     */
+    fun fullSearch(dicts: List<Dictionary>, query: String): List<SearchResult> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return mergeSearch(dicts.map { dict ->
+            pool.submit<Pair<String, List<SearchResult>>> {
+                try {
+                    dict.tag to dict.fullSearch(trimmed)
+                } catch (e: Exception) {
+                    log.severe("combined full search failed for ${dict.tag}: ${e.message}")
+                    dict.tag to emptyList()
+                }
+            }
+        }.map { future ->
+            try {
+                future.get()
+            } catch (e: Exception) {
+                log.severe("combined full search interrupted: ${e.message}")
+                "" to emptyList()
+            }
+        }, trimmed, sortLastTags(dicts))
+    }
+
+    /**
      * Merges already-fetched per-dictionary [results] (tag, list) into one
      * dictionary-tagged list. Headwords merge case-insensitively ("Trinidad"
      * and "trinidad" are one entry, keeping the first-seen casing); the merged
@@ -142,13 +196,15 @@ object MultiDict {
                 val key = r.mTitle.lowercase()
                 val existing = merged[key]
                 if (existing == null) {
-                    merged[key] = MutableReadySearch(
+                    val ready = MutableReadySearch(
                         r.mTitle, r.mSummary, r.uri,
-                        mutableListOf(tag), mutableListOf(CombSource(tag, r.uri, r.mSummary))
+                        mutableListOf(tag), ArrayList()
                     )
-                } else if (tag !in existing.dicts) {
-                    existing.dicts.add(tag)
-                    existing.sources.add(CombSource(tag, r.uri, r.mSummary))
+                    sourcesOf(tag, r).forEach { ready.addSource(it) }
+                    merged[key] = ready
+                } else {
+                    if (tag !in existing.dicts) existing.dicts.add(tag)
+                    sourcesOf(tag, r).forEach { existing.addSource(it) }
                     if (existing.summary.isBlank() && r.mSummary.isNotBlank()) existing.summary = r.mSummary
                 }
             }
@@ -236,7 +292,7 @@ object MultiDict {
             } catch (e: Exception) {
                 "" to null
             }
-            if (exact != null) sources.add(CombSource(tag, exact.uri, exact.mSummary))
+            if (exact != null) sources.addAll(sourcesOf(tag, exact))
         }
         // Solo-sort-last lookups (e.g. WCA) are only deprioritized in the
         // merged suggestion list; their exact matches still resolve autolinks.
@@ -271,6 +327,8 @@ object MultiDict {
         }
 
         val allEntries = ArrayList<Word.HomonymEntry>()
+        val usedRefs = HashSet<String>()
+        val nextNumericRef = HashMap<String, Int>()
         var primary: Word? = null
         var primaryTag: String? = null
         futures.forEachIndexed { i, future ->
@@ -285,13 +343,64 @@ object MultiDict {
                     primary = result.second
                     primaryTag = source.tag
                 }
-                allEntries.addAll(result.first)
+                for (entry in result.first) {
+                    allEntries.add(uniqueRef(entry, source.tag, usedRefs, nextNumericRef))
+                }
             }
         }
 
         val base = primary ?: return null
         val head = headword.ifBlank { base.searchHeadword }
         return Word.combined(base, labelFor(base.dictionary, primaryTag!!), allEntries, head, ref)
+    }
+
+    /**
+     * Makes an entry's namespaced ref unique across all source pages of one
+     * dictionary. Each single-article homograph page numbers its own entry
+     * "1", so fetching /GDLC/sec1, /GDLC/sec2, ... would otherwise give every
+     * entry the same "GDLC::1" ref; collisions get the next free numeric ref
+     * for that dictionary (preserving the page's own numeric refs when they
+     * are already unique, and non-numeric refs like Wiktionary's ids).
+     */
+    private fun uniqueRef(
+        entry: Word.HomonymEntry,
+        tag: String,
+        used: MutableSet<String>,
+        nextNumeric: MutableMap<String, Int>
+    ): Word.HomonymEntry {
+        var assigned = entry.ref
+        if (assigned !in used) {
+            used.add(assigned)
+            val local = assigned.removePrefix("$tag$REF_SEP")
+            val n = local.toIntOrNull()
+            if (n != null && n >= (nextNumeric[tag] ?: 1)) {
+                nextNumeric[tag] = n + 1
+            }
+            return entry
+        }
+        var n = nextNumeric[tag] ?: 1
+        while (true) {
+            val candidate = refOf(tag, n.toString())
+            if (candidate !in used) {
+                used.add(candidate)
+                nextNumeric[tag] = n + 1
+                assigned = candidate
+                return Word.HomonymEntry(
+                    mTitle = entry.mTitle,
+                    ref = assigned,
+                    dictionary = entry.dictionary,
+                    conjugation = entry.conjugation,
+                    participle = entry.participle,
+                    etymology = entry.etymology,
+                    pronunciation = entry.pronunciation,
+                    definitions = entry.definitions,
+                    idioms = entry.idioms,
+                    audio = entry.audio,
+                    gender = entry.gender
+                )
+            }
+            n++
+        }
     }
 
     /**

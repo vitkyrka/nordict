@@ -39,11 +39,19 @@ class DiccionariIntegrationTest {
 
         val results = dict.search("cap")
 
-        assertThat(results).hasSize(10)
+        // The three "cap" homograph articles collapse into one result whose
+        // sources carry every article page; other headwords stay separate.
+        assertThat(results).hasSize(8)
         assertThat(results[0].mTitle).isEqualTo("cap.")
         assertThat(results[0].uri.toString()).contains("/GDLC/cap")
-        assertThat(results[6].mTitle).isEqualTo("cap-pal")
-        assertThat(results[6].uri.toString()).contains("/GDLC/cap-pal")
+        assertThat(results[1].mTitle).isEqualTo("cap")
+        assertThat(results[1].sources.map { it.uri.toString() }).containsExactly(
+            server.url("/GDLC/cap1").toString(),
+            server.url("/GDLC/cap2").toString(),
+            server.url("/GDLC/cap3").toString()
+        ).inOrder()
+        assertThat(results[4].mTitle).isEqualTo("cap-pal")
+        assertThat(results[4].uri.toString()).contains("/GDLC/cap-pal")
 
         val request = server.takeRequest()
         assertThat(request.path).contains("/search_api_autocomplete/diccionari_gdlc")
@@ -57,11 +65,16 @@ class DiccionariIntegrationTest {
 
         val results = dict.fullSearch("cap")
 
-        assertThat(results).hasSize(10)
+        assertThat(results).hasSize(8)
         assertThat(results[0].mTitle).isEqualTo("cap.")
         assertThat(results[1].mTitle).isEqualTo("cap")
         assertThat(results[1].mSummary).contains("Part superior del cos de l’home")
         assertThat(results[1].uri.toString()).contains("/GDLC/cap1")
+        assertThat(results[1].sources.map { it.uri.toString() }).containsExactly(
+            server.url("/GDLC/cap1").toString(),
+            server.url("/GDLC/cap2").toString(),
+            server.url("/GDLC/cap3").toString()
+        ).inOrder()
 
         val request = server.takeRequest()
         assertThat(request.path).contains("/cerca/gran-diccionari-de-la-llengua-catalana")

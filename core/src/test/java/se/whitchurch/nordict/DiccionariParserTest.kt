@@ -280,6 +280,59 @@ class DiccionariParserTest {
     }
 
     @Test
+    fun testParseSearchStripsHomographOrdinalFromDisplayTitle() {
+        // CA-ES/CA-EN display titles carry the homograph number in a
+        // <sup class="homograph">, unlike GDLC's <orth> field. The search
+        // result title is the bare headword so the homographs group into one
+        // entry.
+        val body = """
+            [{"value":"","url":"/catala-castella/sec1","label":"<article class=\"node--type-diccionari-ca-es\"><div class=\"field--name-field-display-title\"><div>sec<sup class=\"homograph\">1</sup></div></div></article>"},
+             {"value":"","url":"/catala-angles/sec2","label":"<article class=\"node--type-diccionari-ca-en\"><div class=\"field--name-field-display-title\"><div>sec<sup class=\"homograph\">2</sup></div></div></article>"}]
+        """.trimIndent()
+
+        val caEs = DiccionariParser.parseSearch(body, "catala-castella") { path ->
+            httpUrl("https://www.diccionari.cat$path")
+        }
+        val caEn = DiccionariParser.parseSearch(body, "catala-angles") { path ->
+            httpUrl("https://www.diccionari.cat$path")
+        }
+
+        assertThat(caEs[0].mTitle).isEqualTo("sec")
+        assertThat(caEn[0].mTitle).isEqualTo("sec")
+    }
+
+    @Test
+    fun testParsePronunciationStopsAtNextAccessoryHeading() {
+        // GDLC/CA-EN accessory blocks can hold Pronúncia followed by Homòfon /
+        // Etimologia markers in the same div; only the pronunciation text
+        // after the Pronúncia heading belongs to the word.
+        val page = """
+            <html><body>
+              <h1><div><span class="ptr">■</span>sec<sup class="homograph">2</sup></div>
+                <div class="work-sidebar"></div> | -a</h1>
+              <article class="node--type-diccionari-gdlc" about="/GDLC/sec1">
+                <div class="field--name-field-accessory"><div>
+                  <span class="accessory_heading">Pronúncia: </span>sék<br>
+                  <span class="accessory_heading">Homòfon: </span>cec<br>
+                  <span class="accessory_heading">Etimologia: </span>de segar
+                </div></div>
+              </article>
+            </body></html>
+        """.trimIndent()
+
+        val words = DiccionariParser.parse(
+            page, httpUrl("https://www.diccionari.cat/GDLC/sec1"),
+            "GDLC", "diccionari-gdlc", false
+        )
+
+        assertThat(words).hasSize(1)
+        // The h1 headword is the bare "sec" (no homograph ordinal, sidebar
+        // text or trailing variant form), so homographs disambiguate as sec¹²³.
+        assertThat(words[0].mTitle).isEqualTo("sec")
+        assertThat(words[0].pronunciation).isEqualTo("sék")
+    }
+
+    @Test
     fun testParseSearchToleratesNonArrayBodies() {
         val results = DiccionariParser.parseSearch("{}", "catala-castella") { path ->
             httpUrl("https://www.diccionari.cat$path")

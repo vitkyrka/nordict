@@ -56,9 +56,10 @@ abstract class DiccionariDictionary(
         // The autocomplete payload carries entry paths ("/catala-castella/cap1")
         // and bare completion words ("rebutjar" from "rebutja"); both resolve
         // against the base site.
-        return DiccionariParser.parseSearch(body, entryPath) { path ->
+        val results = DiccionariParser.parseSearch(body, entryPath) { path ->
             "$baseUrl$path".toHttpUrlOrNull()!!
         }
+        return SearchGrouping.byHeadword(tag, results)
     }
 
     override fun fullSearch(query: String): List<SearchResult> {
@@ -74,10 +75,11 @@ abstract class DiccionariDictionary(
         val page = fetch(pageUri.toString())
         if (page.isEmpty()) return emptyList()
 
-        return DiccionariParser.parse(page, pageUri, tag, nodeClass, bilingual).map { word ->
+        val results = DiccionariParser.parse(page, pageUri, tag, nodeClass, bilingual).map { word ->
             val summary = word.definitions.firstOrNull()?.glosses?.firstOrNull()?.definition ?: ""
             SearchResult(word.mTitle, summary, word.uri)
         }
+        return SearchGrouping.byHeadword(tag, results)
     }
 
     override fun get(uri: HttpUrl): Word? {

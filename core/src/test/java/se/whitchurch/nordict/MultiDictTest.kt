@@ -333,6 +333,64 @@ class MultiDictTest {
     }
 
     @Test
+    fun mergeSearchKeepsEveryPageOfSameDictionaryHomographs() {
+        val merged = MultiDict.mergeSearch(listOf(
+            "GDLC" to listOf(
+                SearchResult("sec", "", server.url("/GDLC/sec1")),
+                SearchResult("sec", "", server.url("/GDLC/sec2")),
+                SearchResult("sec", "", server.url("/GDLC/sec3"))
+            ),
+            "DIDAC" to listOf(
+                SearchResult("sec", "", server.url("/didac/sec1")),
+                SearchResult("sec", "", server.url("/didac/sec2"))
+            )
+        ), "sec")
+
+        assertThat(merged).hasSize(1)
+        val sec = merged[0]
+        assertThat(sec.mTitle).isEqualTo("sec")
+        assertThat(sec.dicts).containsExactly("GDLC", "DIDAC").inOrder()
+        assertThat(sec.sources.map { it.tag to it.uri.encodedPath }).containsExactly(
+            "GDLC" to "/GDLC/sec1",
+            "GDLC" to "/GDLC/sec2",
+            "GDLC" to "/GDLC/sec3",
+            "DIDAC" to "/didac/sec1",
+            "DIDAC" to "/didac/sec2"
+        ).inOrder()
+    }
+
+    @Test
+    fun combinedFetchAcrossHomographPagesGivesEachEntryAUniqueRef() {
+        val gdlc = object : WordLookup {
+            override val tag = "GDLC"
+            override fun search(query: String) = emptyList<SearchResult>()
+            override fun get(uri: okhttp3.HttpUrl): Word {
+                val slug = uri.encodedPath.substringAfterLast('/')
+                return Word("GDLC", "sec", "sec", "", uri).apply {
+                    rawHeadword = "sec"
+                    xrefs.add("1")
+                    definitions.add(Word.Definition(slug, org.jsoup.nodes.Element("div")))
+                }
+            }
+        }
+        val sources = listOf(
+            CombSource("GDLC", server.url("/GDLC/sec1")),
+            CombSource("GDLC", server.url("/GDLC/sec2")),
+            CombSource("GDLC", server.url("/GDLC/sec3"))
+        )
+
+        val combined = MultiDict.fetch(listOf(gdlc), sources, headword = "sec")!!
+
+        assertThat(combined.mHomonymEntries.map { it.ref })
+            .containsExactly("GDLC::1", "GDLC::2", "GDLC::3").inOrder()
+        assertThat(combined.mHomonymEntries.map { it.dictionary })
+            .containsExactly("GDLC", "GDLC", "GDLC").inOrder()
+        assertThat(combined.mHomonymEntries.map { it.definitions.single().definition })
+            .containsExactly("sec1", "sec2", "sec3").inOrder()
+        assertThat(combined.xrefs).containsExactly("GDLC::1")
+    }
+
+    @Test
     fun combinedFetchReflectsRefSelection() {
         // The EST "muerte" page has three entries; a combined fetch over it
         // (with a namespaced ref) aggregates page order + labels and selects.

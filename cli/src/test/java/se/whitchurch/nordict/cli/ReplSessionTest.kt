@@ -33,6 +33,14 @@ class ReplSessionTest {
                 TestFixtures.fixtureText("../testdata/est.html")
             url.host == "www.rae.es" && url.encodedPath.endsWith("/cagar") ->
                 TestFixtures.fixtureText("../testdata/est/cagar.html")
+            url.host == "www.diccionari.cat" &&
+                url.encodedPath == "/search_api_autocomplete/diccionari_gdlc" ->
+                TestFixtures.fixtureText("../testdata/gdlc-search.json")
+            url.host == "www.diccionari.cat" &&
+                url.encodedPath == "/search_api_autocomplete/didac" ->
+                TestFixtures.fixtureText("../testdata/didac-search.json")
+            url.host == "www.diccionari.cat" && url.encodedPath.startsWith("/GDLC/cap") ->
+                TestFixtures.fixtureText("../testdata/gdlc/cap1.html")
             else -> throw IllegalArgumentException("unexpected fetch: $url")
         }
     }
@@ -326,6 +334,43 @@ class ReplSessionTest {
         assertThat(r[5].message).contains("already at last entry (2 of 2)")
 
         ok(r[6])
+    }
+
+    @Test
+    fun catalanSearchGroupsHomographArticlesAndOpenFetchesAllOfThem() {
+        TestFixtures.requireTestdata()
+        val r = runScript(
+            driver(),
+            """{"op":"setDict","tag":"gdlc"}""",
+            """{"op":"search","query":"cap"}""",
+            """{"op":"open","query":"cap"}""",
+            """{"op":"nextPage"}""",
+            """{"op":"nextPage"}""",
+            """{"op":"setDict","tag":"gdlc,didac"}""",
+            """{"op":"search","query":"cap"}"""
+        )
+
+        ok(r[1])
+        // GDLC's cap1/cap2/cap3 autocomplete entries collapse into one result.
+        assertThat(r[1].results!!.map { it.mTitle }).containsExactly(
+            "cap.", "cap", "cap-banda", "cap-barra", "cap-pal",
+            "cap-rodo", "cap-roig", "cap-rossenc"
+        ).inOrder()
+
+        // Opening the grouped result fetches all three article pages and
+        // walks their entries with unique namespaced refs.
+        ok(r[2])
+        assertThat(r[2].word?.homonyms?.map { it.ref })
+            .containsExactly("GDLC::1", "GDLC::2", "GDLC::3").inOrder()
+        assertThat(r[2].word?.selected).isEqualTo(0)
+        ok(r[3])
+        assertThat(r[3].word?.selected).isEqualTo(1)
+        ok(r[4])
+        assertThat(r[4].word?.selected).isEqualTo(2)
+
+        ok(r[6])
+        val combinedCap = r[6].results!!.first { it.mTitle == "cap" }
+        assertThat(combinedCap.dicts).containsExactly("GDLC", "DIDAC").inOrder()
     }
 
     @Test

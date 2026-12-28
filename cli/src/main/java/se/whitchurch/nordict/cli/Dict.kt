@@ -1,6 +1,7 @@
 package se.whitchurch.nordict.cli
 
 import okhttp3.HttpUrl
+import se.whitchurch.nordict.SearchGrouping
 import se.whitchurch.nordict.SearchResult
 import se.whitchurch.nordict.Word
 import se.whitchurch.nordict.WordLookup
@@ -37,12 +38,14 @@ data class Dict(
         return object : WordLookup {
             override val tag = self.tag
             override val sortLastWhenOnlySource = self.sortLastWhenOnlySource
-            override fun search(query: String): List<SearchResult> =
-                if (self.searchBody != null) {
+            override fun search(query: String): List<SearchResult> {
+                val raw = if (self.searchBody != null) {
                     self.searchResults(fetchBody(self.searchUrl(query), self.searchBody(query)))
                 } else {
                     self.searchResults(fetch(self.searchUrl(query)))
                 }
+                return SearchGrouping.byHeadword(self.tag, raw)
+            }
             override fun get(uri: HttpUrl): Word? =
                 self.parse(fetch(uri), uri).firstOrNull()
         }
