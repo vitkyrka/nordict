@@ -176,6 +176,86 @@ class MultiDictTest {
     }
 
     @Test
+    fun mergeSearchSuppressesLoneWcaResultsWhenAnotherDictionaryIsEnabled() {
+        val wcaOnly = SearchResult("taulaven", "", server.url("/wca/taulaven"))
+        val shared = SearchResult("taula", "", server.url("/wca/taula"))
+        val gdlcShared = SearchResult("taula", "", server.url("/gdlc/taula"))
+
+        // WCA + GDLC: WCA-only conjugated forms disappear; the shared word
+        // stays with both sources, and GDLC-only words still show.
+        val combined = MultiDict.mergeSearch(listOf(
+            "WCA" to listOf(wcaOnly, shared),
+            "GDLC" to listOf(gdlcShared, SearchResult("taulot", "", server.url("/gdlc/taulot")))
+        ), "taula")
+        assertThat(combined.map { it.mTitle }).containsExactly("taula", "taulot").inOrder()
+        // Same for an enabled dictionary that returned no results at all.
+        assertThat(MultiDict.mergeSearch(listOf(
+            "WCA" to listOf(wcaOnly),
+            "GDLC" to emptyList()
+        ))).isEmpty()
+
+        // WCA alone keeps every result, including its conjugated forms.
+        val wcaAlone = MultiDict.mergeSearch(listOf(
+            "WCA" to listOf(wcaOnly, shared)
+        ), "taula")
+        assertThat(wcaAlone.map { it.mTitle }).containsExactly("taula", "taulaven").inOrder()
+    }
+
+    @Test
+    fun combinedSearchSuppressesLoneWcaResults() {
+        val wca = object : WordLookup {
+            override val tag = "WCA"
+            override fun search(query: String) = listOf(
+                SearchResult("taula", "", server.url("/wca/taula")),
+                SearchResult("taulaven", "", server.url("/wca/taulaven"))
+            )
+            override fun get(uri: okhttp3.HttpUrl): Word? = null
+        }
+        val gdlc = object : WordLookup {
+            override val tag = "GDLC"
+            override fun search(query: String) = listOf(
+                SearchResult("taula", "", server.url("/gdlc/taula"))
+            )
+            override fun get(uri: okhttp3.HttpUrl): Word? = null
+        }
+
+        val combined = MultiDict.search(listOf(wca, gdlc), "taula")
+        assertThat(combined.map { it.mTitle }).containsExactly("taula")
+        assertThat(combined.single().dicts).containsExactly("WCA", "GDLC").inOrder()
+        assertThat(MultiDict.search(listOf(wca), "taula").map { it.mTitle })
+            .containsExactly("taula", "taulaven").inOrder()
+    }
+
+    @Test
+    fun resolveExactSuppressesLoneWcaMatchWhileOtherDictionaryEnabled() {
+        fun lookup(tag: String, vararg words: String) = object : WordLookup {
+            override val tag = tag
+            override fun search(query: String): List<SearchResult> =
+                if (words.any { it.equals(query, ignoreCase = true) })
+                    listOf(SearchResult(query, "", server.url("/$tag/$query")))
+                else emptyList()
+            override fun get(uri: okhttp3.HttpUrl): Word? = null
+        }
+
+        val wca = lookup("WCA", "taulaven", "taulas", "taula")
+        val gdlc = lookup("GDLC", "taula")
+
+        // Conjugated form recognized only by WCA: suppressed under WCA+GDLC.
+        assertThat(MultiDict.resolveExact(listOf(wca, gdlc), "taulaven")).isEmpty()
+        // Autolink plural: raw form suppressed, singular fallback finds the
+        // shared lemma in both dictionaries.
+        val (matched, sources) = MultiDict.resolveExactWithQuery(listOf(wca, gdlc), "taulas")
+        assertThat(matched).isEqualTo("taula")
+        assertThat(sources.map { it.tag }).containsExactly("WCA", "GDLC").inOrder()
+        // Shared exact match keeps both dictionaries.
+        assertThat(MultiDict.resolveExact(listOf(wca, gdlc), "taula").map { it.tag })
+            .containsExactly("WCA", "GDLC").inOrder()
+        // WCA alone still resolves its own forms.
+        assertThat(MultiDict.resolveExact(listOf(wca), "taulaven").map { it.tag })
+            .containsExactly("WCA")
+    }
+
+    @Test
     fun combinedFetchAggregatesPagesIntoOneWord() {
         val sources = listOf(
             CombSource("DLE", server.url("/frente")),

@@ -791,6 +791,13 @@ Tests: `WiktionaryParserTest` + `WiktionaryIntegrationTest` (both `:core`,
 plain JUnit goldens + MockWebServer — search endpoint must NOT be the mobile
 host), fixtures `testdata/wfr/table.{html,json}`, `testdata/wca/taula.{html,json}`
 and `testdata/{wfr,wca}-search.json`.
+
+WCA indexes every conjugated form, so in a combined multi-dictionary search
+(`MultiDict.mergeSearch`/`MultiDict.resolveExact*`) a result or exact match
+reported *only* by WCA is suppressed whenever another dictionary is enabled.
+Entries WCA shares with another dictionary stay (with both sources), and with
+WCA as the sole enabled dictionary all its results are kept. This applies to
+autolinked/reader lookups through the same combined resolution path.
 CLI: `wfr table` / `wfr table --search` / `wca taula` / `wca taula --search`
 (or `--dict wfr|wca --file …` offline).
 

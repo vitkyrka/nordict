@@ -120,4 +120,34 @@ class DictionaryLookupTest {
         assertThat(resolveDictionaryLookup("zzz", listOf(dle, est), dle))
             .isEqualTo(DictionaryLookupResult.NoMatch("zzz"))
     }
+
+    @Test
+    fun combinedCatalanSelectionSuppressesLoneWcaAutolinkMatches() {
+        fun dict(tag: String, vararg words: String) = object : Dictionary(client) {
+            override val tag = tag
+            override val flagCode = "ca"
+            override val lang = "ca"
+            override fun search(query: String): List<SearchResult> =
+                if (words.any { it.equals(query, ignoreCase = true) })
+                    listOf(SearchResult(query, "", server.url("/$tag/$query")))
+                else emptyList()
+            override fun fullSearch(query: String) = search(query)
+            override fun get(uri: okhttp3.HttpUrl): Word? = null
+        }
+        val wca = dict("WCA", "taulaven", "taulas", "taula")
+        val gdlc = dict("GDLC", "taula")
+
+        // WCA-only conjugated form: no autolink match when GDLC is enabled.
+        assertThat(resolveDictionaryLookup("taulaven", listOf(wca, gdlc), wca))
+            .isEqualTo(DictionaryLookupResult.NoMatch("taulaven"))
+        // Plural autolink falls back to the lemma both dictionaries share.
+        val combined = resolveDictionaryLookup("taulas", listOf(wca, gdlc), wca)
+            as DictionaryLookupResult.Combined
+        assertThat(combined.title).isEqualTo("taula")
+        assertThat(combined.sources.map { it.tag }).containsExactly("WCA", "GDLC").inOrder()
+        // With WCA as the only enabled dictionary its own forms resolve.
+        val word = resolveDictionaryLookup("taulaven", emptyList(), wca)
+            as DictionaryLookupResult.Word
+        assertThat(word.title).isEqualTo("taulaven")
+    }
 }

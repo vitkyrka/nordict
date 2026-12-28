@@ -44,6 +44,7 @@ interface WordLookup {
 object MultiDict {
     private const val REF_SEP = "::"
     private const val WORKERS = 4
+    private const val WCA_TAG = "WCA"
 
     val log: Logger = Logger.getLogger("MultiDict")
 
@@ -136,8 +137,10 @@ object MultiDict {
                 }
             }
         }
+        val enabledTags = results.map { it.first }
         val prefix = query.trim().lowercase()
         return merged.values
+            .filterNot { isLoneWca(it.dicts, enabledTags) }
             .sortedWith(
                 compareBy(
                     { !(prefix.isNotEmpty() && it.title.lowercase().startsWith(prefix)) },
@@ -148,6 +151,19 @@ object MultiDict {
                 SearchResult(it.title, it.summary, it.uri, it.dicts.toList(), it.sources.toList())
             }
     }
+
+    /**
+     * WCA (Catalan Wiktionary) indexes every conjugated form, so its results
+     * would swamp a combined Catalan search with entries the other
+     * dictionaries don't know. Drop a result/tag set that only WCA reports
+     * whenever another dictionary is enabled; when WCA is the only enabled
+     * dictionary its full result list is kept. Entries shared with another
+     * dictionary stay (with both sources).
+     */
+    private fun isLoneWca(tags: Collection<String>, enabledTags: Collection<String>): Boolean =
+        tags.isNotEmpty() &&
+            tags.all { it == WCA_TAG } &&
+            enabledTags.any { it != WCA_TAG }
 
     /**
      * The ordered set of dictionaries that have a unique exact match for
@@ -199,6 +215,10 @@ object MultiDict {
             }
             if (exact != null) sources.add(CombSource(tag, exact.uri, exact.mSummary))
         }
+        // A conjugated form that only WCA recognizes must not resolve as an
+        // autolink/reader lookup while other Catalan dictionaries are enabled
+        // (the singular fallback can still find the lemma they share).
+        if (isLoneWca(sources.map { it.tag }, lookups.map { it.tag })) return emptyList()
         return sources
     }
 
