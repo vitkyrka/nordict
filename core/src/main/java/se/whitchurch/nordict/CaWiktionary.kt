@@ -7,5 +7,5 @@ class CaWiktionary(client: OkHttpClient, baseUrl: String = "") : Wiktionary(clie
     override val tag: String = "WCA"
     override val lang: String = "ca"
     override val flagCode: String = "ca"
-    override val suppressWhenOnlySource: Boolean = true
+    override val sortLastWhenOnlySource: Boolean = true
 }

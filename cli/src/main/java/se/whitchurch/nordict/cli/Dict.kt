@@ -21,8 +21,8 @@ data class Dict(
     val searchResults: (body: String) -> List<SearchResult>,
     /** JSON body for search endpoints that require POST (e.g. Collins). */
     val searchBody: ((String) -> String)? = null,
-    /** See [WordLookup.suppressWhenOnlySource]. */
-    val suppressWhenOnlySource: Boolean = false
+    /** See [WordLookup.sortLastWhenOnlySource]. */
+    val sortLastWhenOnlySource: Boolean = false
 ) {
     /**
      * Adapts this CLI dictionary to the shared [WordLookup] the combined engine
@@ -36,7 +36,7 @@ data class Dict(
         val self = this
         return object : WordLookup {
             override val tag = self.tag
-            override val suppressWhenOnlySource = self.suppressWhenOnlySource
+            override val sortLastWhenOnlySource = self.sortLastWhenOnlySource
             override fun search(query: String): List<SearchResult> =
                 if (self.searchBody != null) {
                     self.searchResults(fetchBody(self.searchUrl(query), self.searchBody(query)))

@@ -27,8 +27,8 @@ class CaWiktionaryIntegrationTest {
     }
 
     @Test
-    fun testSuppressesOnlySourceResultsInCombinedSearches() {
-        assertThat(dictionary.suppressWhenOnlySource).isTrue()
+    fun testSortsOnlySourceResultsLastInCombinedSearches() {
+        assertThat(dictionary.sortLastWhenOnlySource).isTrue()
     }
 
     @Test

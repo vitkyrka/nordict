@@ -176,39 +176,41 @@ class MultiDictTest {
     }
 
     @Test
-    fun mergeSearchSuppressesOnlySourceResultsWhenAnotherDictionaryIsEnabled() {
+    fun mergeSearchSortsOnlySourceResultsLastWhenAnotherDictionaryIsEnabled() {
         // Deliberately non-WCA tags: the behavior comes from the policy flag,
         // not a hard-coded dictionary tag.
         val conjOnly = SearchResult("taulaven", "", server.url("/conj/taulaven"))
         val shared = SearchResult("taula", "", server.url("/conj/taula"))
         val dictShared = SearchResult("taula", "", server.url("/dict/taula"))
-        val suppressed = setOf("CONJ")
+        val sortLast = setOf("CONJ")
 
-        // CONJ + DICT: CONJ-only forms disappear; the shared word stays with
-        // both sources, and DICT-only words still show.
+        // CONJ + DICT: CONJ-only forms sort after the normal results; the
+        // shared word stays in the normal group with both sources.
         val combined = MultiDict.mergeSearch(listOf(
             "CONJ" to listOf(conjOnly, shared),
             "DICT" to listOf(dictShared, SearchResult("taulot", "", server.url("/dict/taulot")))
-        ), "taula", suppressed)
-        assertThat(combined.map { it.mTitle }).containsExactly("taula", "taulot").inOrder()
-        // Same for an enabled dictionary that returned no results at all.
+        ), "taula", sortLast)
+        assertThat(combined.map { it.mTitle })
+            .containsExactly("taula", "taulot", "taulaven").inOrder()
+        // Even with no results from the other dictionary, CONJ results remain
+        // (just still the only items).
         assertThat(MultiDict.mergeSearch(listOf(
             "CONJ" to listOf(conjOnly),
             "DICT" to emptyList()
-        ), suppressedTags = suppressed)).isEmpty()
+        ), sortLastTags = sortLast).map { it.mTitle }).containsExactly("taulaven")
 
-        // CONJ alone keeps every result, including its extra forms.
+        // CONJ alone keeps the normal ordering.
         val conjAlone = MultiDict.mergeSearch(listOf(
             "CONJ" to listOf(conjOnly, shared)
-        ), "taula", suppressed)
+        ), "taula", sortLast)
         assertThat(conjAlone.map { it.mTitle }).containsExactly("taula", "taulaven").inOrder()
     }
 
     @Test
-    fun combinedSearchSuppressesOnlySourceResults() {
-        val conj = object : WordLookup {
+    fun combinedSearchSortsOnlySourceResultsLast() {
+        val wca = object : WordLookup {
             override val tag = "WCA"
-            override val suppressWhenOnlySource = true
+            override val sortLastWhenOnlySource = true
             override fun search(query: String) = listOf(
                 SearchResult("taula", "", server.url("/wca/taula")),
                 SearchResult("taulaven", "", server.url("/wca/taulaven"))
@@ -223,18 +225,19 @@ class MultiDictTest {
             override fun get(uri: okhttp3.HttpUrl): Word? = null
         }
 
-        val combined = MultiDict.search(listOf(conj, gdlc), "taula")
-        assertThat(combined.map { it.mTitle }).containsExactly("taula")
-        assertThat(combined.single().dicts).containsExactly("WCA", "GDLC").inOrder()
-        assertThat(MultiDict.search(listOf(conj), "taula").map { it.mTitle })
+        val combined = MultiDict.search(listOf(wca, gdlc), "taula")
+        assertThat(combined.map { it.mTitle }).containsExactly("taula", "taulaven").inOrder()
+        assertThat(combined[0].dicts).containsExactly("WCA", "GDLC").inOrder()
+        assertThat(combined[1].dicts).containsExactly("WCA")
+        assertThat(MultiDict.search(listOf(wca), "taula").map { it.mTitle })
             .containsExactly("taula", "taulaven").inOrder()
     }
 
     @Test
-    fun resolveExactSuppressesOnlySourceMatchWhileOtherDictionaryEnabled() {
-        fun lookup(tag: String, suppress: Boolean, vararg words: String) = object : WordLookup {
+    fun resolveExactKeepsOnlySourceMatchesForAutolinks() {
+        fun lookup(tag: String, sortLast: Boolean, vararg words: String) = object : WordLookup {
             override val tag = tag
-            override val suppressWhenOnlySource = suppress
+            override val sortLastWhenOnlySource = sortLast
             override fun search(query: String): List<SearchResult> =
                 if (words.any { it.equals(query, ignoreCase = true) })
                     listOf(SearchResult(query, "", server.url("/$tag/$query")))
@@ -245,19 +248,16 @@ class MultiDictTest {
         val conj = lookup("WCA", true, "taulaven", "taulas", "taula")
         val gdlc = lookup("GDLC", false, "taula")
 
-        // Conjugated form recognized only by WCA: suppressed under WCA+GDLC.
-        assertThat(MultiDict.resolveExact(listOf(conj, gdlc), "taulaven")).isEmpty()
-        // Autolink plural: raw form suppressed, singular fallback finds the
-        // shared lemma in both dictionaries.
+        // Autolinks still resolve WCA-only forms while another dictionary is
+        // enabled; sorting solo results last is only for the suggestion list.
+        assertThat(MultiDict.resolveExact(listOf(conj, gdlc), "taulaven").map { it.tag })
+            .containsExactly("WCA")
         val (matched, sources) = MultiDict.resolveExactWithQuery(listOf(conj, gdlc), "taulas")
-        assertThat(matched).isEqualTo("taula")
-        assertThat(sources.map { it.tag }).containsExactly("WCA", "GDLC").inOrder()
+        assertThat(matched).isEqualTo("taulas")
+        assertThat(sources.map { it.tag }).containsExactly("WCA")
         // Shared exact match keeps both dictionaries.
         assertThat(MultiDict.resolveExact(listOf(conj, gdlc), "taula").map { it.tag })
             .containsExactly("WCA", "GDLC").inOrder()
-        // WCA alone still resolves its own forms.
-        assertThat(MultiDict.resolveExact(listOf(conj), "taulaven").map { it.tag })
-            .containsExactly("WCA")
     }
 
     @Test

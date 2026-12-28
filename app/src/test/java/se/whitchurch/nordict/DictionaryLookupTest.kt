@@ -122,12 +122,12 @@ class DictionaryLookupTest {
     }
 
     @Test
-    fun combinedCatalanSelectionSuppressesLoneWcaAutolinkMatches() {
-        fun dict(tag: String, suppress: Boolean, vararg words: String) = object : Dictionary(client) {
+    fun combinedCatalanSelectionStillResolvesWcaOnlyAutolinks() {
+        fun dict(tag: String, sortLast: Boolean, vararg words: String) = object : Dictionary(client) {
             override val tag = tag
             override val flagCode = "ca"
             override val lang = "ca"
-            override val suppressWhenOnlySource = suppress
+            override val sortLastWhenOnlySource = sortLast
             override fun search(query: String): List<SearchResult> =
                 if (words.any { it.equals(query, ignoreCase = true) })
                     listOf(SearchResult(query, "", server.url("/$tag/$query")))
@@ -138,15 +138,17 @@ class DictionaryLookupTest {
         val wca = dict("WCA", true, "taulaven", "taulas", "taula")
         val gdlc = dict("GDLC", false, "taula")
 
-        // WCA-only conjugated form: no autolink match when GDLC is enabled.
-        assertThat(resolveDictionaryLookup("taulaven", listOf(wca, gdlc), wca))
-            .isEqualTo(DictionaryLookupResult.NoMatch("taulaven"))
-        // Plural autolink falls back to the lemma both dictionaries share.
-        val combined = resolveDictionaryLookup("taulas", listOf(wca, gdlc), wca)
+        // WCA-only conjugated form still resolves an autolink under WCA+GDLC.
+        val wcaOnly = resolveDictionaryLookup("taulaven", listOf(wca, gdlc), wca)
             as DictionaryLookupResult.Combined
-        assertThat(combined.title).isEqualTo("taula")
-        assertThat(combined.sources.map { it.tag }).containsExactly("WCA", "GDLC").inOrder()
-        // With WCA as the only enabled dictionary its own forms resolve.
+        assertThat(wcaOnly.title).isEqualTo("taulaven")
+        assertThat(wcaOnly.sources.map { it.tag }).containsExactly("WCA")
+        // Shared word keeps both dictionaries.
+        val shared = resolveDictionaryLookup("taula", listOf(wca, gdlc), wca)
+            as DictionaryLookupResult.Combined
+        assertThat(shared.title).isEqualTo("taula")
+        assertThat(shared.sources.map { it.tag }).containsExactly("WCA", "GDLC").inOrder()
+        // With WCA as the only enabled dictionary its own forms resolve too.
         val word = resolveDictionaryLookup("taulaven", emptyList(), wca)
             as DictionaryLookupResult.Word
         assertThat(word.title).isEqualTo("taulaven")

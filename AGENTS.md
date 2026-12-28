@@ -793,13 +793,15 @@ host), fixtures `testdata/wfr/table.{html,json}`, `testdata/wca/taula.{html,json
 and `testdata/{wfr,wca}-search.json`.
 
 WCA indexes every conjugated form, so `CaWiktionary` sets the
-`WordLookup.suppressWhenOnlySource` policy flag. In combined multi-dictionary
-searches (`MultiDict.mergeSearch`/`MultiDict.resolveExact*`) a result or exact
-match reported *only* by lookups with that flag is suppressed whenever another
-dictionary is enabled. Shared entries stay (with both sources), and with such a
-lookup as the sole enabled dictionary all its results are kept. This applies to
-autolinked/reader lookups through the same combined resolution path, and the
-CLI's WCA `Dict` sets the same flag.
+`WordLookup.sortLastWhenOnlySource` policy flag. In combined multi-dictionary
+searches (`MultiDict.mergeSearch`) a result reported *only* by lookups with that
+flag sorts after the normal results whenever another dictionary is enabled,
+instead of being removed — useful for seeing e.g. WCA's IPA for conjugated
+forms. Shared entries keep their normal position (with both sources), and with
+such a lookup as the sole enabled dictionary its results keep the normal
+ordering. Exact/autolink resolution (`MultiDict.resolveExact*`) is not
+suppressed and still resolves WCA-only forms. The CLI's WCA `Dict` sets the
+same flag.
 CLI: `wfr table` / `wfr table --search` / `wca taula` / `wca taula --search`
 (or `--dict wfr|wca --file …` offline).
 

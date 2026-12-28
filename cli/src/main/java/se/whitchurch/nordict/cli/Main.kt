@@ -335,7 +335,7 @@ class Main {
             searchUrl = { query -> wiktionaryRest("ca", query) },
             parse = { page, uri -> WiktionaryParser.parse(page, uri, "WCA", "ca") },
             searchResults = { body -> wiktionarySearchResults(body, "ca") },
-            suppressWhenOnlySource = true
+            sortLastWhenOnlySource = true
         ),
     )
 
@@ -554,7 +554,7 @@ class Main {
                 )
             },
             query,
-            selection.filter { it.suppressWhenOnlySource }.map { it.tag }.toSet()
+            selection.filter { it.sortLastWhenOnlySource }.map { it.tag }.toSet()
         )
         if (results.isEmpty()) {
             System.err.println("no search results for '$query' from ${selection.joinToString(",") { it.tag }}")

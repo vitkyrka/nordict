@@ -27,13 +27,14 @@ interface WordLookup {
     val tag: String
 
     /**
-     * When true, a combined search or exact/autolink lookup drops results that
-     * only this lookup reports while another lookup is enabled. If this lookup
-     * is the only enabled one all its results are kept; entries shared with
-     * another lookup stay (with both sources). WCA sets this because it indexes
-     * every conjugated form, which would otherwise swamp combined results.
+     * When true, combined searches sort results reported only by this lookup
+     * after the normal results (while another lookup is enabled). Entries
+     * shared with another lookup keep their normal position, and if this lookup
+     * is the only enabled one its results keep the normal ordering. WCA sets
+     * this because it indexes every conjugated form, which would otherwise
+     * bury the lemmas from the other dictionaries.
      */
-    val suppressWhenOnlySource: Boolean get() = false
+    val sortLastWhenOnlySource: Boolean get() = false
 
     fun search(query: String): List<SearchResult>
     fun get(uri: HttpUrl): Word?
@@ -115,7 +116,7 @@ object MultiDict {
                 log.severe("combined search interrupted: ${e.message}")
                 "" to emptyList()
             }
-        }, trimmed, suppressedTags(lookups))
+        }, trimmed, sortLastTags(lookups))
     }
 
     /**
@@ -126,14 +127,14 @@ object MultiDict {
      * combined list reads as one case-folded dictionary rather than per-source
      * selection order. Entries whose title starts with [query] (case-folded)
      * sort before all others, so an exact/prefix match like "frente" is not
-     * buried under "al frente". [suppressedTags] names lookups with
-     * [WordLookup.suppressWhenOnlySource] enabled, whose solo results are
-     * dropped when another dictionary is present.
+     * buried under "al frente". [sortLastTags] names lookups with
+     * [WordLookup.sortLastWhenOnlySource] enabled, whose solo results sort
+     * after the normal ones when another dictionary is present.
      */
     fun mergeSearch(
         results: List<Pair<String, List<SearchResult>>>,
         query: String = "",
-        suppressedTags: Set<String> = emptySet()
+        sortLastTags: Set<String> = emptySet()
     ): List<SearchResult> {
         val merged = LinkedHashMap<String, MutableReadySearch>()
         for ((tag, list) in results) {
@@ -155,9 +156,9 @@ object MultiDict {
         val enabledTags = results.map { it.first }
         val prefix = query.trim().lowercase()
         return merged.values
-            .filterNot { isOnlySourceSuppressed(it.dicts, enabledTags, suppressedTags) }
             .sortedWith(
                 compareBy(
+                    { isOnlySourceSortedLast(it.dicts, enabledTags, sortLastTags) },
                     { !(prefix.isNotEmpty() && it.title.lowercase().startsWith(prefix)) },
                     { it.title.lowercase() }
                 )
@@ -167,23 +168,24 @@ object MultiDict {
             }
     }
 
-    private fun suppressedTags(lookups: List<WordLookup>): Set<String> =
-        lookups.filter { it.suppressWhenOnlySource }.map { it.tag }.toSet()
+    private fun sortLastTags(lookups: List<WordLookup>): Set<String> =
+        lookups.filter { it.sortLastWhenOnlySource }.map { it.tag }.toSet()
 
     /**
-     * True when every lookup reporting a result opts into solo suppression and
-     * at least one other enabled lookup exists (e.g. WCA-only conjugated forms
-     * in a combined Catalan search). With only those lookups enabled, or when
-     * another dictionary also reports the headword, nothing is suppressed.
+     * True when every lookup reporting a result opts into sorting solo results
+     * last and at least one other enabled lookup exists (e.g. WCA-only
+     * conjugated forms in a combined Catalan search). With only those lookups
+     * enabled, or when another dictionary also reports the headword, the entry
+     * keeps the normal ordering.
      */
-    private fun isOnlySourceSuppressed(
+    private fun isOnlySourceSortedLast(
         reportingTags: Collection<String>,
         enabledTags: Collection<String>,
-        suppressedTags: Set<String>
+        sortLastTags: Set<String>
     ): Boolean =
         reportingTags.isNotEmpty() &&
-            suppressedTags.isNotEmpty() &&
-            reportingTags.all { it in suppressedTags } &&
+            sortLastTags.isNotEmpty() &&
+            reportingTags.all { it in sortLastTags } &&
             enabledTags.any { it !in reportingTags }
 
     /**
@@ -236,18 +238,8 @@ object MultiDict {
             }
             if (exact != null) sources.add(CombSource(tag, exact.uri, exact.mSummary))
         }
-        // A form recognized only by a solo-suppressed lookup (e.g. a WCA
-        // conjugated form) must not resolve as an autolink/reader lookup while
-        // another dictionary is enabled; the singular fallback can still find
-        // the shared lemma.
-        if (isOnlySourceSuppressed(
-                sources.map { it.tag },
-                lookups.map { it.tag },
-                suppressedTags(lookups)
-            )
-        ) {
-            return emptyList()
-        }
+        // Solo-sort-last lookups (e.g. WCA) are only deprioritized in the
+        // merged suggestion list; their exact matches still resolve autolinks.
         return sources
     }
 
