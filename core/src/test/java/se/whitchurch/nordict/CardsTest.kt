@@ -533,8 +533,8 @@ class CardsTest {
         val combined = Word.combined(caes, "combined", entries, "cap", null)
 
         // The page has two CA-EN homographs with different IPAs: "cap" (káp)
-        // and "cap-rossenc" (kàbrusɛ́ŋ).
-        val rossenc = caen.mHomonymEntries.first { it.mTitle == "cap-rossenc" }
+        // and "cap-rossenc -a" (kàbrusɛ́ŋ).
+        val rossenc = caen.mHomonymEntries.first { it.mTitle == "cap-rossenc -a" }
         val rossencCard = Cards.buildCardWord(
             combined, listOf(rossenc.definitions.first()), emptyList()
         )

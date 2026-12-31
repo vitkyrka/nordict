@@ -61,7 +61,7 @@ class DidacDictionary(client: OkHttpClient, private val baseUrl: String = "https
         val results = DidacParser.parse(page, pageUri, tag).map { word ->
             val summary = word.definitions.firstOrNull()?.glosses?.firstOrNull()?.definition
                 ?: ""
-            SearchResult(word.mTitle, summary, word.uri)
+            SearchResult(word.searchHeadword, summary, word.uri)
         }
         return SearchGrouping.byHeadword(tag, results)
     }

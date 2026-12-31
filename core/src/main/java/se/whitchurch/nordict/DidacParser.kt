@@ -80,17 +80,24 @@ class DidacParser {
                     uri
                 }
 
-                val title = if (titleByArticle) {
-                    titles[index].children().firstOrNull { it.tagName() == "div" }?.let { cleanTitle(it) } ?: ""
+                val heading = if (titleByArticle) {
+                    val titleEl = titles[index]
+                    val title = cleanTitle(titleEl)
+                    val base = titleEl.children().firstOrNull { it.tagName() == "div" }
+                        ?.let { cleanTitle(it) }
+                        ?.ifEmpty { title.substringBefore(" ") }
+                        ?: title
+                    Heading(title, base)
                 } else {
-                    slugTitle(about, wordUri)
+                    val slug = slugTitle(about, wordUri)
+                    Heading(slug, slug)
                 }
-                if (title.isEmpty()) return@forEachIndexed
+                if (heading.title.isEmpty()) return@forEachIndexed
 
                 val headword = Word(
-                    tag, title, title, title, wordUri
+                    tag, heading.title, heading.base, heading.title, wordUri
                 )
-                headword.rawHeadword = title
+                headword.rawHeadword = heading.base
                 headword.xrefs.add((index + 1).toString())
 
                 val body = article.selectFirst(".field--name-body .div1")
@@ -315,6 +322,12 @@ class DidacParser {
             }
         }
 
+        private data class Heading(val title: String, val base: String)
+
+        // The didac-title h1 carries the headword in its first div, then any
+        // feminine form div and plural spans ("viu viva vius vives"). [title]
+        // keeps the full heading; [base] is the bare first-div headword used
+        // for matching and search grouping.
         private fun cleanTitle(el: Element?): String {
             if (el == null) return ""
             val clone = el.clone()

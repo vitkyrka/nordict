@@ -29,7 +29,7 @@ class DidacParserTest {
         assertThat(words).hasSize(1)
         val word = words[0]
 
-        assertThat(word.mTitle).isEqualTo("cap")
+        assertThat(word.mTitle).isEqualTo("cap caps")
         assertThat(word.rawHeadword).isEqualTo("cap")
         assertThat(word.uri.toString()).isEqualTo("https://www.diccionari.cat/didac/cap1")
         assertThat(word.definitions).hasSize(6)
@@ -85,8 +85,8 @@ class DidacParserTest {
         assertThat(words).hasSize(9)
         assertThat(words.map { it.mTitle })
             .containsExactly(
-                "cap", "cap", "cap", "cap",
-                "cap-roig", "al cap de", "pel cap alt", "pel cap baix", "al cap i a la fi"
+                "cap caps", "cap caps", "cap", "cap",
+                "cap-roig cap-roigs", "al cap de", "pel cap alt", "pel cap baix", "al cap i a la fi"
             )
             .inOrder()
         assertThat(words.map { it.uri.toString() }).containsExactly(
@@ -141,7 +141,7 @@ class DidacParserTest {
 
         assertThat(words).hasSize(1)
         val word = words[0]
-        assertThat(word.mTitle).isEqualTo("persona")
+        assertThat(word.mTitle).isEqualTo("persona persones")
 
         // Def 1: the long closing <i> sentence is an example.
         val def1 = word.definitions[0]
@@ -169,6 +169,22 @@ class DidacParserTest {
         assertThat(idiom.glosses[0].examples).hasSize(1)
 
         assertGolden(words, "../testdata/didac/persona.json")
+    }
+
+    @Test
+    fun testParseViuFeminineAndPluralForms() {
+        val htmlFile = Goldens.fixture("../testdata/didac/viu.html")
+        val page = htmlFile.readText()
+        val uri = httpUrl("https://www.diccionari.cat/didac/viu")
+        val words = DidacParser.parse(page, uri, "DIDAC")
+
+        assertThat(words).hasSize(1)
+        val word = words[0]
+        assertThat(word.mTitle).isEqualTo("viu viva vius vives")
+        assertThat(word.rawHeadword).isEqualTo("viu")
+        assertThat(word.definitions).isNotEmpty()
+
+        assertGolden(words, "../testdata/didac/viu.json")
     }
 
     @Test

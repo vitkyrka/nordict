@@ -141,13 +141,13 @@ class DiccionariParser {
                     uri
                 }
 
-                val title = articleTitle(article, h1Heading)
-                if (title.isEmpty()) return@forEachIndexed
+                val heading = articleHeading(article, h1Heading)
+                if (heading.title.isEmpty()) return@forEachIndexed
 
                 val headword = Word(
-                    tag, title, title, title, wordUri
+                    tag, heading.title, heading.base, heading.title, wordUri
                 )
-                headword.rawHeadword = title
+                headword.rawHeadword = heading.base
                 headword.xrefs.add((words.size + 1).toString())
 
                 headword.pronunciation = pronunciationOf(article)
@@ -182,39 +182,80 @@ class DiccionariParser {
 
         private val TITLE_TAG_RE = Regex("""<title[^>]*>([^<]*)</title>""")
 
-        // Title of one article: the `h2.node__title` in the search view
-        // encodes `<title type="display">cap</title><lbl type="homograph">1</lbl>`
-        // as literal text; full-view pages expose the headword as the page's
-        // single `<h1>` (with `<sup class="homograph">` markers).
-        private fun articleTitle(article: Element, h1: Element?): String {
+        private data class Heading(val title: String, val base: String)
+
+        // Heading of one article. The search view's `h2.node__title` encodes
+        // `<title type="display">cap</title><lbl type="homograph">1</lbl>` as
+        // literal text, and its sibling `h2` renders the full headword with
+        // variant forms ("viu² | viva", "cap-rossenc -a"). Full-view pages
+        // expose the same heading in the page's single `<h1>`. [title] keeps
+        // the feminine/plural forms shown in the heading; [base] is the bare
+        // headword used for matching and search grouping.
+        private fun articleHeading(article: Element, h1: Element?): Heading {
             val h2 = article.selectFirst("h2.node__title")
             if (h2 != null) {
-                val text = h2.text()
-                val m = TITLE_TAG_RE.find(text)
-                if (m != null) {
-                    val title = normalize(m.groupValues[1])
-                    if (title.isNotEmpty()) return title
-                }
-                // Some entries carry the plain headword with no marker markup.
-                val plain = normalize(text)
-                if (plain.isNotEmpty() && !plain.startsWith("<")) return plain
+                val base = nodeTitle(h2)
+                val display = searchHeadingText(article) ?: base
+                return Heading(display.ifEmpty { base }, base.ifEmpty { display })
             }
             if (h1 != null) {
                 val clone = h1.clone()
                 clone.select("sup.homograph").remove()
                 clone.select(".ptr").remove()
-                // The full-view h1 also wraps a site sidebar widget and can
-                // carry trailing variant/plural copy ("| -a"); the headword
-                // sits in the first non-sidebar <div> (falling back to the
-                // whole heading when the page uses a plain text h1).
+                clone.select(".work-sidebar").remove()
+                val display = normalizeHeading(clone.text())
                 val heading = clone.children().firstOrNull {
                     it.tagName() == "div" && !it.hasClass("work-sidebar")
-                } ?: clone
-                val text = normalize(heading.text())
-                if (text.isNotEmpty()) return text
+                }
+                val base = if (heading != null) {
+                    normalize(heading.text())
+                } else {
+                    display.substringBefore(" | ").trim()
+                }
+                if (display.isNotEmpty()) {
+                    return Heading(display, base.ifEmpty { display })
+                }
             }
+            return Heading("", "")
+        }
+
+        private fun nodeTitle(h2: Element): String {
+            val text = h2.text()
+            val m = TITLE_TAG_RE.find(text)
+            if (m != null) {
+                val title = normalize(m.groupValues[1])
+                if (title.isNotEmpty()) return title
+            }
+            // Some entries carry the plain headword with no marker markup.
+            val plain = normalize(text)
+            if (plain.isNotEmpty() && !plain.startsWith("<")) return plain
             return ""
         }
+
+        // The search view puts the rendered heading (including variant forms)
+        // in an h2 immediately before the article; node__title carries only
+        // the source marker markup.
+        private fun searchHeadingText(article: Element): String? {
+            val heading = article.previousElementSibling()?.takeIf {
+                it.tagName() == "h2" && !it.hasClass("node__title")
+            } ?: article.parent()?.children()?.firstOrNull {
+                it.tagName() == "h2" && !it.hasClass("node__title")
+            } ?: return null
+            val clone = heading.clone()
+            clone.select("sup.homograph").remove()
+            clone.select(".ptr").remove()
+            clone.select(".work-sidebar").remove()
+            return normalizeHeading(clone.text()).ifEmpty { null }
+        }
+
+        // Collapse whitespace and repeated "|" separators (the GDLC full-view
+        // h1 emits " |  | viva" for a single variant form).
+        private fun normalizeHeading(text: String): String =
+            normalize(text)
+                .replace(Regex("""(?:\s*\|\s*)+"""), " | ")
+                .trim()
+                .trim('|')
+                .trim()
 
         // The article-level accessory field carries the pronunciation
         // (`<span class="accessory_heading">Pronúncia: </span>káp`), which

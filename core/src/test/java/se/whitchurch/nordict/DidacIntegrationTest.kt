@@ -83,7 +83,7 @@ class DidacIntegrationTest {
         val word = dictionary.get(uri)
 
         assertThat(word).isNotNull()
-        assertThat(word?.mTitle).isEqualTo("cap")
+        assertThat(word?.mTitle).isEqualTo("cap caps")
         assertThat(word?.definitions).hasSize(6)
         assertThat(word?.idioms).hasSize(1)
 
@@ -107,7 +107,7 @@ class DidacIntegrationTest {
         val word = dictionary.get(server.url("/didac/repenjar"))
 
         assertThat(word).isNotNull()
-        assertThat(word?.mTitle).isEqualTo("cap")
+        assertThat(word?.mTitle).isEqualTo("cap caps")
         server.takeRequest() // the 404 entry fetch
         val fallback = server.takeRequest()
         assertThat(fallback.path).contains("/cerca/didac")
@@ -142,7 +142,7 @@ class DidacIntegrationTest {
         assertThat(word?.mHomonymEntries).hasSize(9)
         assertThat(word?.mHomonymEntries?.map { it.mTitle })
             .containsExactly(
-                "cap", "cap", "cap", "cap", "cap-roig",
+                "cap caps", "cap caps", "cap", "cap", "cap-roig cap-roigs",
                 "al cap de", "pel cap alt", "pel cap baix", "al cap i a la fi"
             )
             .inOrder()

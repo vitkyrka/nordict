@@ -465,6 +465,10 @@ nodeClass, bilingual)`.
 - Titles come from the article `h2.node__title` (which encodes XML markers
   `<title type="display">…</title><lbl type="homograph">1</lbl>` as literal
   text) or, on a single-entry page, the page `<h1>` (sans `sup.homograph`).
+  The full heading keeps feminine/plural variant forms (`viu | viva` for
+  GDLC, `cap-rossenc -a` for CA-ES; DIDAC similarly reads its `didac-title`
+  divs/spans as `viu viva vius vives`), while `mSlug`/`rawHeadword` stay the
+  bare lemma so homographs still group and resolve by URL.
 - Definitions/idioms live in `<ol class="dict">`; a `<li>` opening with `<b>`
   is a locution (`Word.Idiom`), otherwise a `Word.Definition`. A locution whose
   senses sit in a nested `<ol>` becomes one idiom with as many glosses.

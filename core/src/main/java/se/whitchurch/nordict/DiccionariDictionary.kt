@@ -77,7 +77,7 @@ abstract class DiccionariDictionary(
 
         val results = DiccionariParser.parse(page, pageUri, tag, nodeClass, bilingual).map { word ->
             val summary = word.definitions.firstOrNull()?.glosses?.firstOrNull()?.definition ?: ""
-            SearchResult(word.mTitle, summary, word.uri)
+            SearchResult(word.searchHeadword, summary, word.uri)
         }
         return SearchGrouping.byHeadword(tag, results)
     }

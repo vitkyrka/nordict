@@ -90,7 +90,7 @@ class DiccionariParserTest {
         assertThat(words).hasSize(10)
         assertThat(words.map { it.mTitle }).containsExactly(
             "cap.", "cap", "cap", "cap",
-            "cap-rossenc", "cap-banda", "cap-barra", "cap-pal", "cap-rodo", "cap-roig"
+            "cap-rossenc | cap-rossenca", "cap-banda", "cap-barra", "cap-pal", "cap-rodo", "cap-roig"
         ).inOrder()
         assertThat(words.map { it.uri.toString() }).containsExactly(
             "https://www.diccionari.cat/GDLC/cap",
@@ -121,6 +121,21 @@ class DiccionariParserTest {
         assertThat(capRoig.definitions[1].domain).isEqualTo("ornitologia")
 
         assertGolden(words, "../testdata/gdlc/cap.json")
+    }
+
+    @Test
+    fun testParseGdlcViuFeminineForm() {
+        val words = parse(
+            "gdlc/viu2.html", "https://www.diccionari.cat/GDLC/viu2", "GDLC", "diccionari-gdlc", false
+        )
+
+        assertThat(words).hasSize(1)
+        val word = words[0]
+        assertThat(word.mTitle).isEqualTo("viu | viva")
+        assertThat(word.rawHeadword).isEqualTo("viu")
+        assertThat(word.definitions).isNotEmpty()
+
+        assertGolden(words, "../testdata/gdlc/viu2.json")
     }
 
     // ---- CA-ES (bilingual) ----
@@ -173,7 +188,7 @@ class DiccionariParserTest {
         assertThat(words).hasSize(9)
         assertThat(words.map { it.mTitle }).containsExactly(
             "cap", "cap", "cap", "Canaveral, cap", "Cap Verd",
-            "cap-roig", "cap-rossenc", "cap-xebró", "Cap, Ciutat del"
+            "cap-roig", "cap-rossenc -a", "cap-xebró", "Cap, Ciutat del"
         ).inOrder()
 
         // Homonym refs are sequential even when titles collide.
@@ -224,7 +239,7 @@ class DiccionariParserTest {
         )
 
         assertThat(words).hasSize(2)
-        assertThat(words.map { it.mTitle }).containsExactly("cap", "cap-rossenc").inOrder()
+        assertThat(words.map { it.mTitle }).containsExactly("cap", "cap-rossenc -a").inOrder()
         assertThat(words.map { it.pronunciation }).containsExactly("káp", "kàbrusɛ́ŋ").inOrder()
         assertThat(words[0].mHomonymEntries).hasSize(2)
 
@@ -326,9 +341,10 @@ class DiccionariParserTest {
         )
 
         assertThat(words).hasSize(1)
-        // The h1 headword is the bare "sec" (no homograph ordinal, sidebar
-        // text or trailing variant form), so homographs disambiguate as sec¹²³.
-        assertThat(words[0].mTitle).isEqualTo("sec")
+        // The h1 headword keeps the trailing feminine variant but drops the
+        // homograph ordinal, pointer marker and sidebar widget.
+        assertThat(words[0].mTitle).isEqualTo("sec | -a")
+        assertThat(words[0].rawHeadword).isEqualTo("sec")
         assertThat(words[0].pronunciation).isEqualTo("sék")
     }
 
