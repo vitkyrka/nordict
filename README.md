@@ -102,11 +102,11 @@ It builds upon ideas previously implemented in
 
 * **Better order of information (WFR).** The mobile Wiktionnaire site has several
   flaws which make it hard to use: for example, in words with more than one
-  meaning, there is no overview so one is forced to scroll throw a large amount
-  of content (such as translations to dozens of languages) to jump between meanings.
-  These problems are fixed in Nordict: translations are stripped, each part of
-  speech gets its own headed entry on one page, and the etymology is shown
-  below the definitions instead of above them.
+  meaning, there is no overview so one is forced to scroll through a large
+  amount of content (such as translations to dozens of languages) to jump
+  between meanings.  These problems are fixed in Nordict: translations are
+  stripped, each part of speech gets its own headed entry on one page, and the
+  etymology is shown below the definitions instead of above them.
 
 * **Smooth inter-dictionary navigation (all, e.g. SDO to DDO).**  The official
   SDO app shows a dialog whenever a link from SDO to DDO is clicked, but this
