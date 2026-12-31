@@ -873,7 +873,16 @@ class CardActivity : androidx.appcompat.app.AppCompatActivity() {
                 return@forEach
             }
             try {
-                ordboken.client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                // Send a real browser UA for every media download: Wikimedia
+                // Commons (the Catalan/French Wiktionary pronunciation host)
+                // rejects the stock OkHttp UA with 403, so WCA/WFR clips
+                // silently dropped out of cards and their previews.
+                ordboken.client.newCall(
+                    Request.Builder()
+                        .url(url)
+                        .header("User-Agent", AUDIO_BROWSER_UA)
+                        .build()
+                ).execute().use { response ->
                     if (!response.isSuccessful) {
                         android.util.Log.i("NordictAudio", "media fetch $url -> ${response.code}")
                         return@forEach

@@ -732,6 +732,52 @@ class AppDriverTest {
     }
 
     @Test
+    fun cardAudioDownloadSendsBrowserUaAndEmbedsInPreviewAndCard() {
+        // Wikimedia Commons (WCA/WFR pronunciation clips) 403s the stock
+        // OkHttp User-Agent, which left Catalan cards and their previews
+        // silent even though the word view could play the clip.
+        val audioBytes = byteArrayOf(1, 2, 3, 4)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val ua = request.getHeader("User-Agent").orEmpty()
+                if (!ua.startsWith("Mozilla/")) {
+                    return MockResponse().setResponseCode(403).setBody("user-agent required")
+                }
+                return MockResponse().setBody(okio.Buffer().write(audioBytes))
+            }
+        }
+        val fake = RecordingAnkiApi()
+        CardActivity.debugAnkiApi = fake
+        launchMain()
+        val word = Word(
+            "WCA", "bena", "bena", "bena",
+            server.url("/wiki/bena"),
+            java.util.ArrayList(listOf("Nom"))
+        ).apply {
+            definitions.add(Word.Definition("Tira de malla.", org.jsoup.nodes.Element("div")))
+            audio.add(server.url("/pron/bena.mp3").toString())
+        }
+        Ordboken.getInstance(app!!).currentWord = word
+        launchCardActivity()
+        awaitCondition { (trackedActivity() as? CardActivity)?.isCardReady() == true }
+
+        val preview = drive(AgentCommand(op = AgentOps.PREVIEW_CARD))
+        assertThat(preview.ok).isTrue()
+        assertThat(preview.preview!!.frontHtml)
+            .contains("<audio controls src=\"data:audio/mpeg;base64,")
+        // Base64 of bytes 1,2,3,4.
+        assertThat(preview.preview!!.frontHtml).contains("AQIDBA==")
+
+        val created = drive(AgentCommand(op = AgentOps.CREATE_CARD))
+        assertThat(created.ok).isTrue()
+        assertThat(fake.addedFields).hasSize(1)
+        assertThat(fake.addedFields[0][2]).startsWith("data:audio/mpeg;base64,")
+
+        val recorded = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertThat(recorded.getHeader("User-Agent")).startsWith("Mozilla/")
+    }
+
+    @Test
     fun previewCardWithoutCardActivityErrors() {
         seedAndOpenWord()
         val result = drive(AgentCommand(op = AgentOps.PREVIEW_CARD))
